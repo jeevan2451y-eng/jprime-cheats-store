@@ -163,3 +163,32 @@ export function canTransact(tenant: Tenant | null): tenant is Tenant {
 }
 
 export const SUSPENDED_MESSAGE = "This store is temporarily unavailable for new purchases.";
+
+/** One store by id (any status), or null. Used by the Telegram shop bot webhook. */
+export async function tenantById(id: string): Promise<Tenant | null> {
+  if (id === OWNER_TENANT_ID) return OWNER_TENANT;
+  try {
+    const { data, error } = await supabaseAdmin.from("tenants").select("*").eq("id", id).maybeSingle();
+    if (error || !data) return null;
+    return rowToTenant(data);
+  } catch {
+    return null;
+  }
+}
+
+/** The store's own public address: its own verified domain first, then its free subdomain; the owner store has its main site. */
+export async function storeSiteUrl(tenantId: string): Promise<string> {
+  const ownerUrl = "https://www.jprimecheats.store/";
+  if (tenantId === OWNER_TENANT_ID) return ownerUrl;
+  try {
+    const { data } = await supabaseAdmin.from("tenant_domains").select("host, verified").eq("tenant_id", tenantId);
+    const hosts = ((data as any[]) ?? []).filter((r) => r?.verified === true && r?.host).map((r) => String(r.host).toLowerCase());
+    const bases = ["jprimecheats.store", "adminshop.store", "adminshops.store", ...String(process.env.PLATFORM_BASE_DOMAINS ?? "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean)];
+    const isPlatform = (h: string) => bases.some((b) => h === b || h === "www." + b || h.endsWith("." + b));
+    const custom = hosts.filter((h) => !isPlatform(h)).sort((x, y) => Number(x.startsWith("www.")) - Number(y.startsWith("www.")));
+    const host = custom[0] || hosts[0] || "";
+    return host ? `https://${host}/` : "";
+  } catch {
+    return "";
+  }
+}

@@ -34,6 +34,7 @@ import {
   Crown,
   CreditCard,
   Bell,
+  Bot,
   Palette,
   Plug,
   BookOpen,
@@ -64,6 +65,7 @@ import DepositsPanel, { TodayDepositsCard } from "@/components/admin/DepositsPan
 import ApiSystemManager from "@/components/admin/ApiSystemManager";
 import GuildPartnersManager from "@/components/admin/GuildPartnersManager";
 import StoreTelegramManager from "@/components/admin/StoreTelegramManager";
+import ShopBotManager from "@/components/admin/ShopBotManager";
 import SarifManager from "@/components/admin/SarifManager";
 import GuildCreditsTool from "@/components/admin/GuildCreditsTool";
 import { useBrand } from "@/components/brand-provider";
@@ -99,6 +101,7 @@ type Tab =
   | "coadmins"
   | "guildapi"
   | "sarif"
+  | "shopbot"
   | "branding"
   | "purchases"
   | "deposits"
@@ -817,6 +820,7 @@ export default function AdminPage() {
     { id: "api", label: "API System", icon: Plug },
     { id: "gateway", label: "Payments", icon: CreditCard },
     { id: "telegram", label: "Telegram", icon: Bell },
+    { id: "shopbot", label: "Telegram bot", icon: Bot },
     ...(isOwnerAdmin
       ? ([{ id: "coadmins", label: "Co-admins", icon: Store }, { id: "guildapi", label: "Guild partners", icon: Crown }, { id: "sarif", label: "Sarif", icon: KeyRound }] as { id: Tab; label: string; icon: any; count?: number }[])
       : []),
@@ -833,7 +837,7 @@ export default function AdminPage() {
   const SIMPLE: Partial<Record<Tab, string>> = {
     // (names are the original simple ones: nothing renamed for co-admins)
   };
-  const COADMIN_ORDER: Tab[] = ["overview", "guide", "subscription", "substores", "api", "products", "pricing", "status", "gateway", "branding", "domain", "users", "purchases", "deposits", "inventory", "vip", "telegram"];
+  const COADMIN_ORDER: Tab[] = ["overview", "guide", "subscription", "substores", "api", "products", "pricing", "status", "gateway", "branding", "domain", "users", "purchases", "deposits", "inventory", "vip", "telegram", "shopbot"];
   const TABS = isOwnerAdmin
     ? ALL_TABS
     : COADMIN_ORDER.map((id) => ALL_TABS.find((t) => t.id === id)).filter(Boolean).map((t) => ({ ...t!, label: SIMPLE[t!.id] ?? t!.label }));
@@ -1447,6 +1451,8 @@ export default function AdminPage() {
 
         {/* TELEGRAM NOTIFICATIONS (bots, channels, key visibility) */}
         {activeTab === "telegram" && (isOwnerAdmin ? <TelegramManager /> : <StoreTelegramManager />)}
+
+        {activeTab === "shopbot" && <ShopBotManager />}
 
         {/* CO-ADMIN STORES (owner only) */}
         {isOwnerAdmin && activeTab === "coadmins" && <CoAdminManager />}
