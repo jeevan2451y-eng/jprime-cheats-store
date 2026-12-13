@@ -5,21 +5,21 @@ import { resolveCatalogSupplier, inferSupplier, deliveryModeForTier } from "@/li
 
 /** Where an OWNER tier gets its keys: one of the two sellers, or the owner's local key stock. */
 /** A sub-store buys from its co-admin store: if that tier is itself "JPRIME API stock", the co-admin store supplies it from its own source (chain). */
-function sourceOf(tier: any, data: any, chain = false): "SELLER1" | "SELLER2" | "SELLER3" | "LOCAL" | "JPRIME" | null {
+function sourceOf(tier: any, data: any, chain = false): "SELLER1" | "SELLER2" | "SELLER3" | "SELLER4" | "LOCAL" | "JPRIME" | null {
   if (chain && String(tier?.supplier ?? "").toUpperCase().replace(/[\s_-]+/g, "") === "JPRIME" && String(tier?.jprimeProductId ?? "").trim()) return "JPRIME";
   if (deliveryModeForTier(tier, data?.fulfillmentType) === "LOCAL") {
     const r = resolveCatalogSupplier(tier);
-    if (r.ok && r.supplier !== "LOCAL") return r.supplier === "SELLER1" || r.supplier === "SELLER2" || r.supplier === "SELLER3" ? r.supplier : null;
+    if (r.ok && r.supplier !== "LOCAL") return r.supplier === "SELLER1" || r.supplier === "SELLER2" || r.supplier === "SELLER3" || r.supplier === "SELLER4" ? r.supplier : null;
     return "LOCAL";
   }
   return apiSupplierOf(tier);
 }
 
 /** Explicit supplier, or (old data) the one the configuration implies. Only API suppliers count. */
-function apiSupplierOf(tier: any): "SELLER1" | "SELLER2" | "SELLER3" | null {
+function apiSupplierOf(tier: any): "SELLER1" | "SELLER2" | "SELLER3" | "SELLER4" | null {
   const r = resolveCatalogSupplier(tier);
   const s = r.ok ? r.supplier : inferSupplier(tier);
-  return s === "SELLER1" || s === "SELLER2" || s === "SELLER3" ? s : null;
+  return s === "SELLER1" || s === "SELLER2" || s === "SELLER3" || s === "SELLER4" ? s : null;
 }
 import { cleanProductText } from "@/lib/text-clean";
 import type { Tenant } from "@/lib/tenant";
@@ -38,9 +38,10 @@ export const SELLERS = {
   SELLER1: { name: "bb team admin" },
   SELLER2: { name: "whitex seller hub" },
   SELLER3: { name: "tahir seller" },
+  SELLER4: { name: "sarif team" },
 } as const;
 export type SellerId = keyof typeof SELLERS;
-export const isSellerId = (v: unknown): v is SellerId => v === "SELLER1" || v === "SELLER2" || v === "SELLER3";
+export const isSellerId = (v: unknown): v is SellerId => v === "SELLER1" || v === "SELLER2" || v === "SELLER3" || v === "SELLER4";
 
 export const sellerName = (v: unknown): string | null => (isSellerId(v) ? SELLERS[v].name : null);
 const MAX_CONNECTIONS = 8;
@@ -421,9 +422,9 @@ export async function guardStoreTiers(tenantId: string, product: any): Promise<{
   }
   return { ok: true };
 }
-function normalizeSupplierLoose(v: unknown): "LOCAL" | "SELLER1" | "SELLER2" | "SELLER3" | "JPRIME" | null {
+function normalizeSupplierLoose(v: unknown): "LOCAL" | "SELLER1" | "SELLER2" | "SELLER3" | "SELLER4" | "JPRIME" | null {
   const s = String(v ?? "").toUpperCase().replace(/[\s_-]+/g, "");
   if (s === "LOCAL" || s === "LOCALSTOCK") return "LOCAL";
-  if (s === "SELLER1" || s === "SELLER2" || s === "SELLER3" || s === "JPRIME") return s as any;
+  if (s === "SELLER1" || s === "SELLER2" || s === "SELLER3" || s === "SELLER4" || s === "JPRIME") return s as any;
   return null;
 }

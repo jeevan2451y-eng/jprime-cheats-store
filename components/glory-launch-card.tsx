@@ -83,7 +83,7 @@ export function GloryLaunchCard({ product }: { product: Product }) {
     if (!/^\d{5,20}$/.test(guild)) return setMsg({ ok: false, text: "Enter the correct Guild / Clan ID (numbers only)." });
     setBusy("check");
     try {
-      const { ok, j } = await api(`/api/glory/check?guild_id=${encodeURIComponent(guild)}`);
+      const { ok, j } = await api(`/api/glory/check?guild_id=${encodeURIComponent(guild)}&product=${encodeURIComponent(product.name)}&duration=${encodeURIComponent(duration)}`);
       setChecked(ok ? { ok: !!j.valid, text: j.valid ? "Guild found. You can start the bots." : j.message || "Guild not found." } : { ok: false, text: j.error || "Could not check right now." });
     } catch { setChecked({ ok: false, text: "Network problem. Please try again." }); }
     setBusy("");

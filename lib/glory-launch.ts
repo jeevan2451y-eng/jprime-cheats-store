@@ -55,7 +55,7 @@ export async function gloryList(): Promise<SellerLaunch[] | null> {
 }
 
 /** One saved launch (what we keep per customer). */
-export type LaunchRec = { id: string | null; idem: string; guild: string; region: string; price: number; at: string; refunded?: boolean };
+export type LaunchRec = { id: string | null; idem: string; guild: string; region: string; price: number; at: string; refunded?: boolean; p?: "S4" };
 
 /** Pairs saved launches without an id with the seller's launches of the same Guild ID (newest first). Returns true when something was paired. */
 export function bindLaunches(recs: LaunchRec[], seller: SellerLaunch[]): boolean {

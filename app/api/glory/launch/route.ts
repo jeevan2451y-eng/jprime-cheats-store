@@ -6,6 +6,7 @@ import { getTrustedQuote } from "@/lib/pricing";
 import { sendTelegramPurchase } from "@/lib/telegram";
 import { isResellerRole } from "@/lib/roles";
 import { acquire, creditWallet, debitWallet, logWalletTransaction, release } from "@/lib/wallet";
+import { sarifGloryCheck, sarifGloryLaunch } from "@/lib/sarif";
 import { gloryCheck, gloryLaunch, isGuildNo, type LaunchRec } from "@/lib/glory-launch";
 import { OWNER_TENANT_ID, canTransact, SUSPENDED_MESSAGE } from "@/lib/tenant";
 import { NO_STORE, fail } from "@/app/api/guild/_shared";
@@ -34,14 +35,15 @@ export async function POST(request: NextRequest) {
     const d: any = (cat.data as any)?.data;
     if (cat.error || d?.kind !== "glory") return fail("This service is not available.", 404);
     const tier = (Array.isArray(d.prices) ? d.prices : []).find((t: any) => String(t?.duration ?? "").trim() === duration);
-    const pid = Number(String(tier?.seller3ProductId ?? "").trim());
+    const viaSarif = String(tier?.supplier ?? "").toUpperCase() === "SELLER4";
+    const pid = Number(String((viaSarif ? tier?.seller4ProductId : tier?.seller3ProductId) ?? "").trim());
     if (!tier || !Number.isInteger(pid) || pid <= 0) return fail("This region is not available right now.", 400);
 
     const quote = await getTrustedQuote({ tenantId, username, role, productName, duration });
     if (!quote.ok) return fail(quote.error, quote.httpStatus);
     if (quote.status === "MAINTENANCE") return fail("This service is under maintenance. Please check back soon.", 409);
 
-    const chk = await gloryCheck(guild);
+    const chk = viaSarif ? await sarifGloryCheck(guild) : await gloryCheck(guild);
     if (chk.ok && !chk.valid) return fail(chk.message || "This Guild ID was not found. Check it and try again.", 400);
 
     const debit = await debitWallet(tenantId, username, quote.price);
@@ -50,7 +52,7 @@ export async function POST(request: NextRequest) {
 
     const idem = `jp-${Date.now().toString(36)}-${randomBytes(8).toString("hex")}`;
     let res: Awaited<ReturnType<typeof gloryLaunch>>;
-    try { res = await gloryLaunch(pid, guild, idem); } catch { res = { ok: false, error: "The seller request failed." }; }
+    try { res = viaSarif ? await sarifGloryLaunch(pid, guild) : await gloryLaunch(pid, guild, idem); } catch { res = { ok: false, error: "The seller request failed." }; }
     if (!res.ok) {
       const back = await creditWallet(tenantId, username, quote.price);
       if (back.ok) {
@@ -62,7 +64,7 @@ export async function POST(request: NextRequest) {
     }
 
     const at = new Date().toISOString();
-    const rec: LaunchRec = { id: res.id, idem, guild, region: duration, price: quote.price, at };
+    const rec: LaunchRec = { id: res.id, idem, guild, region: duration, price: quote.price, at, ...(viaSarif ? { p: "S4" as const } : {}) };
     try {
       const cur = await readSetting(tenantId, `glory:${username}`);
       const list = Array.isArray(cur.data?.value) ? cur.data.value : [];

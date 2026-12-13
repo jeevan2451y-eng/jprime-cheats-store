@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { readSetting, writeSetting } from "@/lib/tenant-db";
 import { requireUser } from "@/lib/auth";
 import { acquire, creditWallet, logWalletTransaction, release } from "@/lib/wallet";
+import { sarifGloryList } from "@/lib/sarif";
 import { bindLaunches, gloryList, type LaunchRec } from "@/lib/glory-launch";
 import { OWNER_TENANT_ID } from "@/lib/tenant";
 import { NO_STORE, fail } from "@/app/api/guild/_shared";
@@ -19,12 +20,16 @@ export async function GET(request: NextRequest) {
   try {
     const cur = await readSetting(tenantId, `glory:${username}`);
     const recs: LaunchRec[] = (Array.isArray(cur.data?.value) ? cur.data.value : []).filter((g: any) => g && typeof g.guild === "string");
-    const seller = recs.length ? await gloryList() : null;
+    const s3recs = recs.filter((r) => r.p !== "S4"), s4recs = recs.filter((r) => r.p === "S4");
+    const seller3 = s3recs.length ? await gloryList() : null;
+    const seller4 = s4recs.length ? await sarifGloryList() : null;
+    const seller = [...(seller3 ?? []), ...(seller4 ?? [])];
     let changed = false;
-    if (seller && bindLaunches(recs, seller)) changed = true;
+    if (seller3 && bindLaunches(s3recs, seller3)) changed = true;
+    if (seller4 && bindLaunches(s4recs, seller4)) changed = true;
     const refunds: LaunchRec[] = [];
     const rows = recs.map((r) => {
-      const s = seller?.find((x) => r.id && x.id === r.id);
+      const s = (r.p === "S4" ? seller4 : seller3)?.find((x) => r.id && x.id === r.id);
       const state = s?.state ?? "pending";
       if (s && state === "failed" && s.refunded && !r.refunded) { r.refunded = true; refunds.push(r); changed = true; }
       return { id: r.id, guild: r.guild, region: r.region, at: r.at, state, detail: s?.detail ?? "", refunded: !!r.refunded };

@@ -804,10 +804,10 @@ async function purchaseFromSeller3(
   }
 }
 
-async function purchaseFromSeller4(price: CatalogPrice, productName: string, duration: string) {
+async function purchaseFromSeller4(price: CatalogPrice, productName: string, duration: string, creds?: SellerCreds) {
   const productId = Number(String(price.seller4ProductId ?? "").trim());
   if (!Number.isInteger(productId) || productId <= 0) return { success: false, error: `Sarif product ID is not configured for "${productName}" - "${duration}".` };
-  return sarifBuyKey(productId);
+  return sarifBuyKey(productId, creds ? creds.apiKey : undefined);
 }
 
 /**
@@ -826,16 +826,14 @@ async function deliverBySupplier(
     return tenantId === OWNER_TENANT_ID ? NOT_CONFIGURED : deliverFromJprime(tenantId, price, productName);
   }
 
-  // Sarif is the platform owner's own seller: never available to a co-admin store.
-  if (supplier === "SELLER4") return tenantId === OWNER_TENANT_ID ? purchaseFromSeller4(price, productName, duration) : NOT_CONFIGURED;
-
   if (supplier !== "LOCAL" && tenantId !== OWNER_TENANT_ID) {
     // A co-admin store may only use a seller it was APPROVED for, with ITS OWN key. Never the owner's key.
-    if (supplier !== "SELLER1" && supplier !== "SELLER2" && supplier !== "SELLER3") return NOT_CONFIGURED;
+    if (supplier !== "SELLER1" && supplier !== "SELLER2" && supplier !== "SELLER3" && supplier !== "SELLER4") return NOT_CONFIGURED;
     const creds = await sellerCredsForTenant(tenantId, supplier);
     if (!creds) return NOT_CONFIGURED;
     if (supplier === "SELLER1") return purchaseFromSeller1(price, productName, duration, creds);
     if (supplier === "SELLER3") return purchaseFromSeller3(price, productName, duration, creds);
+    if (supplier === "SELLER4") return purchaseFromSeller4(price, productName, duration, creds);
     return purchaseFromSeller2(price, productName, duration, creds);
   }
 
@@ -849,6 +847,10 @@ async function deliverBySupplier(
 
   if (supplier === "SELLER3") {
     return purchaseFromSeller3(price, productName, duration);
+  }
+
+  if (supplier === "SELLER4") {
+    return purchaseFromSeller4(price, productName, duration);
   }
 
   return deliverFromLocalStock(tenantId, productName, duration);
@@ -901,6 +903,8 @@ async function deliverFromJprime(tenantId: string, price: CatalogPrice, storePro
         ? await purchaseFromSeller1(src.tier as CatalogPrice, src.productName, src.duration, creds)
         : src.supplier === "SELLER3"
           ? await purchaseFromSeller3(src.tier as CatalogPrice, src.productName, src.duration, creds)
+          : src.supplier === "SELLER4"
+            ? await purchaseFromSeller4(src.tier as CatalogPrice, src.productName, src.duration, creds)
           : await purchaseFromSeller2(src.tier as CatalogPrice, src.productName, src.duration, creds);
     }
   } catch {

@@ -10,8 +10,8 @@ const BASE = (String(process.env.SARIF_API_URL ?? "").trim().replace(/\/+$/, "")
 
 export const sarifConfigured = () => !!process.env.SARIF_API_TOKEN;
 
-async function call(method: "GET" | "POST", path: string, body?: unknown, ms = 25000): Promise<{ ok: boolean; status: number; json: any; error?: string }> {
-  const token = process.env.SARIF_API_TOKEN;
+async function call(method: "GET" | "POST", path: string, body?: unknown, ms = 25000, tokenOverride?: string): Promise<{ ok: boolean; status: number; json: any; error?: string }> {
+  const token = tokenOverride ?? process.env.SARIF_API_TOKEN;
   if (!token) return { ok: false, status: 0, json: null, error: "Sarif is not connected (SARIF_API_TOKEN is missing)." };
   try {
     const res = await fetch(`${BASE}${path}`, {
@@ -43,14 +43,44 @@ export async function sarifBalance() {
   return { ok: true as const, username: String(d.username ?? ""), balance: Number(d.balance ?? 0), currency: String(d.currency ?? "USD") };
 }
 
-/** Buys ONE key. */
-export async function sarifBuyKey(productId: number): Promise<{ success: true; key: string } | { success: false; error: string }> {
-  const r = await call("POST", "/generate.php", { product_id: productId, quantity: 1 });
+/** POST /generate.php (older name: /generate_key.php, tried only when the first one does not exist). */
+async function generate(body: Record<string, unknown>, token?: string) {
+  let r = await call("POST", "/generate.php", body, 25000, token);
+  if (r.status === 404) r = await call("POST", "/generate_key.php", body, 25000, token);
+  return r;
+}
+
+/** Buys ONE key. `token` = a co-admin store's OWN Sarif token (owner store uses the platform token). */
+export async function sarifBuyKey(productId: number, token?: string): Promise<{ success: true; key: string } | { success: false; error: string }> {
+  const r = await generate({ product_id: productId, quantity: 1 }, token);
   if (!r.ok) return { success: false, error: r.error || "Sarif rejected the purchase." };
   const keys: unknown[] = Array.isArray(r.json?.data?.keys) ? r.json.data.keys : [];
   const key = keys.find((k) => typeof k === "string" && k.trim().length > 0);
   if (!key) return { success: false, error: "Sarif completed the purchase but returned no key." };
   return { success: true, key: String(key) };
+}
+
+/** Guild Glory launch item (needs a Guild ID). */
+export async function sarifGloryLaunch(productId: number, guildId: string): Promise<{ ok: true; id: string | null } | { ok: false; error: string }> {
+  const r = await generate({ product_id: productId, quantity: 1, guild_id: guildId });
+  if (!r.ok) return { ok: false, error: r.error || "Sarif rejected the launch." };
+  const d = r.json?.data ?? {};
+  const id = d.launch_id ?? d.id ?? d.launch?.id ?? d.launches?.[0]?.id ?? d.launches?.[0]?.launch_id ?? null;
+  return { ok: true, id: id == null ? null : String(id).slice(0, 40) };
+}
+
+export async function sarifGloryCheck(guildId: string): Promise<{ ok: true; valid: boolean; message: string } | { ok: false; error: string }> {
+  const r = await call("GET", `/glory.php?guild_id=${encodeURIComponent(guildId)}`);
+  if (!r.ok) return { ok: false, error: r.error || "Could not check the Guild ID." };
+  return { ok: true, valid: r.json?.data?.valid !== false, message: String(r.json?.data?.message ?? "").slice(0, 160) };
+}
+
+export async function sarifGloryList(): Promise<{ id: string; state: string; guild_id: string; refunded: boolean; detail: string }[] | null> {
+  const r = await call("GET", "/glory.php");
+  if (!r.ok) return null;
+  const j = r.json ?? {};
+  const rows: any[] = Array.isArray(j.launches) ? j.launches : Array.isArray(j.data?.launches) ? j.data.launches : Array.isArray(j.data) ? j.data : [];
+  return rows.map((x) => ({ id: String(x.id ?? ""), state: String(x.state ?? x.status ?? "pending").toLowerCase(), guild_id: String(x.guild_id ?? ""), refunded: x.refunded === true, detail: String(x.detail ?? "").slice(0, 80) }));
 }
 
 export async function sarifResetApis() {
