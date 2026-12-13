@@ -7,9 +7,9 @@ import { getStoreOptions } from "@/lib/store-options";
  * Price and ON/OFF come from the server-side store options, never from the browser.
  * Order: charge first (atomic RPC) -> promote only if still a plain customer -> refund if that did not happen.
  */
-export async function upgradeToReseller(tenantId: string, user: { id: string; username: string; role: string }) {
+export async function upgradeToReseller(tenantId: string, user: { id: string; username: string; role: string }, o: { ignoreSwitch?: boolean } = {}) {
   const opts = await getStoreOptions(tenantId);
-  if (!opts.upgradeOn) return { ok: false as const, error: "Upgrade is not available in this store.", status: 403 };
+  if (!opts.upgradeOn && !o.ignoreSwitch) return { ok: false as const, error: "Upgrade is not available in this store.", status: 403 };
   if (String(user.role).toLowerCase() !== "user") return { ok: false as const, error: "Your account is already above a customer account.", status: 409 };
   const price = Math.round(opts.upgradePrice);
   if (!(price >= 1)) return { ok: false as const, error: "Upgrade is not available in this store.", status: 403 };

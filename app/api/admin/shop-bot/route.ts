@@ -3,21 +3,24 @@ import { randomBytes } from "crypto";
 import { rateLimit, requireTenantAdmin } from "@/lib/auth";
 import { OWNER_TENANT_ID } from "@/lib/tenant";
 import { loadBotConfig, saveBotConfig, tgApi } from "@/lib/shop-bot";
+import { getStoreOptions, saveStoreOptions } from "@/lib/store-options";
+import { listShopBots } from "@/lib/tenant-admin";
 
 export const dynamic = "force-dynamic";
 const NO_STORE = { "Cache-Control": "no-store" };
 const fail = (error: string, status = 400) => NextResponse.json({ success: false, error }, { status, headers: NO_STORE });
 const TOKEN_RE = /^\d{5,15}:[A-Za-z0-9_-]{30,60}$/;
 
-function view(c: Awaited<ReturnType<typeof loadBotConfig>>, isOwner: boolean) {
-  return { success: true, isOwner, connected: !!c.token && c.enabled, botUsername: c.botUsername, welcome: c.welcome, support: c.support, features: c.features };
+async function view(c: Awaited<ReturnType<typeof loadBotConfig>>, isOwner: boolean, tenantId: string, withAll = false) {
+  const o = await getStoreOptions(tenantId);
+  return { success: true, isOwner, connected: !!c.token && c.enabled, botUsername: c.botUsername, welcome: c.welcome, support: c.support, howto: c.howto, website: c.website, features: c.features, upgradePrice: o.upgradePrice, ...(withAll && isOwner ? { bots: await listShopBots().catch(() => []) } : {}) };
 }
 
 /** Store admin: connect / control THIS store's Telegram shop bot. The token never leaves the server. */
 export async function GET(request: NextRequest) {
   const auth = await requireTenantAdmin(request);
   if (!auth.ok) return auth.response;
-  return NextResponse.json(view(await loadBotConfig(auth.tenant.id), auth.tenant.id === OWNER_TENANT_ID), { headers: NO_STORE });
+  return NextResponse.json(await view(await loadBotConfig(auth.tenant.id), auth.tenant.id === OWNER_TENANT_ID, auth.tenant.id, true), { headers: NO_STORE });
 }
 
 export async function POST(request: NextRequest) {
@@ -45,14 +48,17 @@ export async function POST(request: NextRequest) {
     const next = { ...cfg, token, secret, enabled: true, botUsername: String(me.result.username) };
     const w = await saveBotConfig(tenantId, next);
     if (w.error) return fail("Could not save. Try again.", 500);
-    return NextResponse.json(view(next, isOwner), { headers: NO_STORE });
+    return NextResponse.json(await view(next, isOwner, tenantId, true), { headers: NO_STORE });
   }
 
-  if (action === "disconnect") {
+  if (action === "disconnect" || action === "delete") {
     if (cfg.token) await tgApi(cfg.token, "deleteWebhook", {});
-    const next = { ...cfg, token: "", secret: "", enabled: false, botUsername: "" };
+    // delete = forget the token AND every bot setting
+    const next = action === "delete"
+      ? { enabled: false, token: "", secret: "", botUsername: "", welcome: "", support: "", howto: "", website: true, features: { shop: true, orders: true, topup: true, reset: false, reseller: false } }
+      : { ...cfg, token: "", secret: "", enabled: false, botUsername: "" };
     await saveBotConfig(tenantId, next);
-    return NextResponse.json(view(next, isOwner), { headers: NO_STORE });
+    return NextResponse.json(await view(next, isOwner, tenantId, true), { headers: NO_STORE });
   }
 
   if (action === "save") {
@@ -61,18 +67,26 @@ export async function POST(request: NextRequest) {
       ...cfg,
       welcome: String(b?.welcome ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 300),
       support: String(b?.support ?? "").trim().slice(0, 150),
+      howto: String(b?.howto ?? "").trim().slice(0, 300),
+      website: b?.website !== false,
       features: {
         shop: f.shop !== false,
         orders: f.orders !== false,
         topup: f.topup !== false,
+        reseller: f.reseller === true,
         // key reset uses the platform owner's Sarif account: owner store only
         reset: isOwner ? f.reset === true : false,
       },
     };
     if (next.support && !/^(https?:\/\/\S+|@?[A-Za-z][A-Za-z0-9_]{3,31})$/.test(next.support)) return fail("Support must be a link or a @username.");
+    if (next.howto && !/^https?:\/\/\S+$/i.test(next.howto)) return fail("How-to link must start with https://");
+    if (b?.upgradePrice !== undefined && b?.upgradePrice !== "") {
+      const sp = await saveStoreOptions(tenantId, { upgradePrice: b.upgradePrice });
+      if (!sp.ok) return fail(sp.error);
+    }
     const w = await saveBotConfig(tenantId, next);
     if (w.error) return fail("Could not save. Try again.", 500);
-    return NextResponse.json(view(next, isOwner), { headers: NO_STORE });
+    return NextResponse.json(await view(next, isOwner, tenantId, true), { headers: NO_STORE });
   }
 
   return fail("Unknown action.");

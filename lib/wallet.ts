@@ -128,3 +128,13 @@ export function acquire(key: string): boolean {
 export function release(key: string) {
   inflight.delete(key);
 }
+
+/** Credits a verified gateway deposit in ONE database transaction (same RPC the website verify route uses). */
+export async function finalizeDeposit(tenantId: string, gatewayOrderId: string, username: string, utr: string, amount: number): Promise<{ ok: boolean; status: string; balance: number }> {
+  const { data, error } = await supabaseAdmin.rpc("jprime_t_finalize_wallet_deposit", {
+    p_tenant: tenantId, p_gateway_order_id: gatewayOrderId, p_username: username, p_utr: utr, p_amount: amount,
+  });
+  if (error) { console.error("WALLET DEPOSIT FINALIZATION ERROR:", error.message); return { ok: false, status: "error", balance: 0 }; }
+  const r = (data ?? {}) as Record<string, unknown>;
+  return { ok: r.ok === true && String(r.status || "") === "success", status: String(r.status || "error"), balance: Number(r.balance ?? 0) };
+}

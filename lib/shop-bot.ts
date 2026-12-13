@@ -7,18 +7,21 @@
 import { createHash, randomBytes } from "crypto";
 import { tdb, readSetting, writeSetting } from "@/lib/tenant-db";
 import { OWNER_TENANT_ID, canTransact, storeSiteUrl, SUSPENDED_MESSAGE, type Tenant } from "@/lib/tenant";
-import { rateLimit, verifyPassword, normalizeRole } from "@/lib/auth";
+import { rateLimit, verifyPassword, normalizeRole, hashPassword } from "@/lib/auth";
 import { categoriesFor, categoryLabel } from "@/lib/categories";
 import { getTrustedQuote } from "@/lib/pricing";
 import { releaseProduct } from "@/lib/release-product";
 import { sendTelegramPurchase } from "@/lib/telegram";
 import { isResellerRole } from "@/lib/roles";
-import { acquire, creditWallet, debitWallet, getBalance, logWalletTransaction, release } from "@/lib/wallet";
+import { acquire, creditWallet, debitWallet, finalizeDeposit, getBalance, logWalletTransaction, release } from "@/lib/wallet";
+import { createGatewayOrder, gatewayNeedsUtr, getActiveGatewayId, getGatewayConfig, isAmountAcceptable, normalizeBankReference, resolveGatewayId, tenantGatewayReady, verifyGatewayPayment } from "@/lib/payment-gateway";
+import { getStoreOptions } from "@/lib/store-options";
+import { upgradeToReseller } from "@/lib/upgrade-reseller";
 import { sarifConfigured, sarifReset, sarifResetApis } from "@/lib/sarif";
 
-export type BotFeatures = { shop: boolean; orders: boolean; topup: boolean; reset: boolean };
-export type BotConfig = { enabled: boolean; token: string; secret: string; botUsername: string; welcome: string; support: string; features: BotFeatures };
-export const DEFAULT_FEATURES: BotFeatures = { shop: true, orders: true, topup: true, reset: false };
+export type BotFeatures = { shop: boolean; orders: boolean; topup: boolean; reset: boolean; reseller: boolean };
+export type BotConfig = { enabled: boolean; token: string; secret: string; botUsername: string; welcome: string; support: string; howto: string; website: boolean; features: BotFeatures };
+export const DEFAULT_FEATURES: BotFeatures = { shop: true, orders: true, topup: true, reset: false, reseller: false };
 
 const KEY = "shop_bot";
 export async function loadBotConfig(tenantId: string): Promise<BotConfig> {
@@ -31,7 +34,9 @@ export async function loadBotConfig(tenantId: string): Promise<BotConfig> {
     botUsername: typeof v.botUsername === "string" ? v.botUsername : "",
     welcome: typeof v.welcome === "string" ? v.welcome.slice(0, 400) : "",
     support: typeof v.support === "string" ? v.support.slice(0, 200) : "",
-    features: { ...DEFAULT_FEATURES, ...(v.features && typeof v.features === "object" ? { shop: v.features.shop !== false, orders: v.features.orders !== false, topup: v.features.topup !== false, reset: v.features.reset === true } : {}) },
+    howto: typeof v.howto === "string" ? v.howto.slice(0, 300) : "",
+    website: v.website !== false,
+    features: { ...DEFAULT_FEATURES, ...(v.features && typeof v.features === "object" ? { shop: v.features.shop !== false, orders: v.features.orders !== false, topup: v.features.topup !== false, reset: v.features.reset === true, reseller: v.features.reseller === true } : {}) },
   };
 }
 export async function saveBotConfig(tenantId: string, c: BotConfig) {
@@ -56,7 +61,7 @@ const tag = (name: string, duration: string) => createHash("sha1").update(`${nam
 type Btn = { text: string; callback_data?: string; url?: string };
 const cb = (text: string, data: string): Btn => ({ text, callback_data: data });
 
-type Linked = { username: string; role: string } | null;
+type Linked = { id: string; username: string; role: string; mobile: string } | null;
 type Ctx = { tenant: Tenant; cfg: BotConfig; chatId: number; msgId: number | null; user: Linked; site: string };
 
 async function say(ctx: Ctx, text: string, rows: Btn[][] = []) {
@@ -73,9 +78,10 @@ async function getLinked(tenantId: string, chatId: number): Promise<Linked> {
   const r = await readSetting(tenantId, `shopbot_chat:${chatId}`);
   const v = r.data?.value;
   if (!v?.username) return null;
-  const u = await tdb(tenantId).from("users").select("username, role").eq("username", String(v.username)).maybeSingle();
+  const u = await tdb(tenantId).from("users").select("id, username, role, mobile_number").eq("username", String(v.username)).maybeSingle();
   if (u.error || !u.data) return null;
-  return { username: String((u.data as any).username), role: normalizeRole((u.data as any).role) };
+  const d: any = u.data;
+  return { id: String(d.id), username: String(d.username), role: normalizeRole(d.role), mobile: String(d.mobile_number ?? "") };
 }
 const setLinked = (tenantId: string, chatId: number, username: string | null) => writeSetting(tenantId, `shopbot_chat:${chatId}`, username ? { username } : {});
 type State = { step?: string; [k: string]: unknown };
@@ -133,13 +139,21 @@ async function home(ctx: Ctx) {
   if (cfg.features.orders && user) r1.push(cb("📦 My orders", "o"));
   if (r1.length) rows.push(r1);
   const r2: Btn[] = [];
-  if (cfg.features.topup && ctx.site) r2.push({ text: "💳 Add money", url: ctx.site });
+  if (cfg.features.topup && user && (await topupReady(tenant))) r2.push(cb("💳 Add balance", "t"));
   if (cfg.features.reset && user && tenant.id === OWNER_TENANT_ID && sarifConfigured()) r2.push(cb("🔐 Reset key", "r"));
   if (r2.length) rows.push(r2);
+  if (cfg.features.reseller && user && user.role === "user") {
+    const o = await getStoreOptions(tenant.id);
+    if (o.upgradePrice >= 1) rows.push([cb(`⭐ Become reseller · ${money(o.upgradePrice)}`, "rs")]);
+  }
   const r3: Btn[] = [];
+  if (cfg.howto && /^https?:\/\//i.test(cfg.howto)) r3.push({ text: "📘 How to use", url: cfg.howto });
   if (cfg.support) r3.push({ text: "🆘 Support", url: /^https?:\/\//i.test(cfg.support) ? cfg.support : `https://t.me/${cfg.support.replace(/^@/, "")}` });
-  r3.push(user ? cb("🚪 Sign out", "out") : cb("🔑 Sign in", "in"));
-  rows.push(r3);
+  if (r3.length) rows.push(r3);
+  const r4: Btn[] = [];
+  if (cfg.website) r4.push(user ? cb("🚪 Sign out", "out") : cb("🔑 Sign in", "in"));
+  if (cfg.website && ctx.site) r4.push({ text: "🌐 Website", url: ctx.site });
+  if (r4.length) rows.push(r4);
   await say(ctx, head, rows);
 }
 
@@ -151,18 +165,13 @@ async function categories(ctx: Ctx) {
   await say(ctx, "▍<b>Pick a section</b>", rows);
 }
 
-const PAGE = 8;
-async function productList(ctx: Ctx, ci: number, page: number) {
+/** The WHOLE section on one screen (Telegram allows up to 100 buttons). */
+async function productList(ctx: Ctx, ci: number, _page = 0) {
   const shop = await loadShop(ctx.tenant.id);
   const cat = shop.cats[ci];
   if (!cat) return categories(ctx);
-  const items = shop.byCat[cat];
-  const slice = items.slice(page * PAGE, page * PAGE + PAGE);
-  const rows: Btn[][] = slice.map((p, k) => [cb(`${p.status === "MAINTENANCE" ? "🛠 " : ""}${p.name}`.slice(0, 60), `p:${ci}:${page * PAGE + k}`)]);
-  const nav: Btn[] = [];
-  if (page > 0) nav.push(cb("‹ Prev", `c:${ci}:${page - 1}`));
-  if ((page + 1) * PAGE < items.length) nav.push(cb("Next ›", `c:${ci}:${page + 1}`));
-  if (nav.length) rows.push(nav);
+  const items = shop.byCat[cat].slice(0, 90);
+  const rows: Btn[][] = items.map((p, k) => [cb(`${p.status === "MAINTENANCE" ? "🛠 " : ""}${p.name}`.slice(0, 60), `p:${ci}:${k}`)]);
   rows.push([cb("‹ Sections", "s")]);
   await say(ctx, `▍<b>${esc(categoryLabel(cat))}</b>\nChoose a product`, rows);
 }
@@ -173,9 +182,9 @@ async function productPage(ctx: Ctx, ci: number, pi: number) {
   const p = cat ? shop.byCat[cat][pi] : undefined;
   if (!p) return categories(ctx);
   const reseller = !!ctx.user && isResellerRole(ctx.user.role);
-  if (p.status === "MAINTENANCE") return say(ctx, `▍<b>${esc(p.name)}</b>\n\n🛠 Under maintenance. Please check back soon.`, [[cb("‹ Back", `c:${ci}:${Math.floor(pi / PAGE)}`)]]);
+  if (p.status === "MAINTENANCE") return say(ctx, `▍<b>${esc(p.name)}</b>\n\n🛠 Under maintenance. Please check back soon.`, [[cb("‹ Back", `c:${ci}:0`)]]);
   const rows: Btn[][] = p.tiers.slice(0, 12).map((t, ti) => [cb(`${t.duration}  ·  ${money(reseller && t.reseller ? t.reseller : t.price)}`, `b:${ci}:${pi}:${ti}:${tag(p.name, t.duration)}`)]);
-  rows.push([cb("‹ Back", `c:${ci}:${Math.floor(pi / PAGE)}`)]);
+  rows.push([cb("‹ Back", `c:${ci}:0`)]);
   await say(ctx, `▍<b>${esc(p.name)}</b>\nPick a plan`, rows);
 }
 
@@ -271,6 +280,135 @@ async function resetList(ctx: Ctx) {
   await say(ctx, "▍<b>Reset key</b>\nChoose the product", rows);
 }
 
+/* ---------------- add balance (payment gateway inside the bot) ---------------- */
+async function topupReady(tenant: Tenant): Promise<boolean> {
+  try { return tenant.id === OWNER_TENANT_ID ? true : await tenantGatewayReady(tenant.id); } catch { return false; }
+}
+
+async function topupMenu(ctx: Ctx) {
+  if (!ctx.user) return signInPrompt(ctx);
+  if (!(await topupReady(ctx.tenant))) return say(ctx, "Payments are not set up for this store yet.", [[cb("‹ Menu", "h")]]);
+  const bal = (await getBalance(ctx.tenant.id, ctx.user.username)) ?? 0;
+  const amts = [50, 100, 200, 500, 1000, 2000];
+  const rows: Btn[][] = [];
+  for (let i = 0; i < amts.length; i += 3) rows.push(amts.slice(i, i + 3).map((a) => cb(money(a), `ta:${a}`)));
+  rows.push([cb("✏️ Other amount", "tc")]);
+  rows.push([cb("‹ Menu", "h")]);
+  await say(ctx, `▍<b>Add balance</b>\n\n💰 Wallet  <b>${money(bal)}</b>\n\nChoose an amount`, rows);
+}
+
+/** Same steps as the website: new order on the store's active gateway, saved as a pending deposit, QR sent to the chat. */
+async function topupCreate(ctx: Ctx, amountIn: number) {
+  if (!ctx.user) return signInPrompt(ctx);
+  const tenantId = ctx.tenant.id, { username } = ctx.user;
+  const amount = Math.round(amountIn * 100) / 100;
+  if (!Number.isFinite(amount) || amount < 1 || amount > 50000) return say(ctx, "Amount must be between ₹1 and ₹50000.", [[cb("‹ Back", "t")]]);
+  if (!canTransact(ctx.tenant)) return say(ctx, esc(SUSPENDED_MESSAGE), [[cb("‹ Menu", "h")]]);
+  if (!(await topupReady(ctx.tenant))) return say(ctx, "Payments are not set up for this store yet.", [[cb("‹ Menu", "h")]]);
+  if (!rateLimit(`shopbot-topup:${tenantId}:${username}`, 8, 60_000)) return say(ctx, "Too many requests. Wait a minute.", [[cb("‹ Menu", "h")]]);
+  const gatewayId = await getActiveGatewayId(tenantId);
+  const cfg = await getGatewayConfig(gatewayId, false, tenantId);
+  if (!cfg.apiKey) return say(ctx, "Payments are not available right now.", [[cb("‹ Menu", "h")]]);
+  const created = await createGatewayOrder(cfg, amount, tenantId === OWNER_TENANT_ID ? undefined : ctx.tenant.brandName);
+  if (!created.ok) return say(ctx, esc(created.error), [[cb("‹ Back", "t")]]);
+  const o = created.order;
+  if (!isAmountAcceptable(amount, o.amount)) return say(ctx, "Payment gateway returned an unexpected amount.", [[cb("‹ Back", "t")]]);
+  const row = { username, amount: o.amountText, gateway_order_id: o.order_id, mobile_number: ctx.user.mobile || `tg${ctx.chatId}`, status: "pending" };
+  let ins = await tdb(tenantId).from("deposit_history").insert([{ ...row, gateway: gatewayId }]);
+  if (ins.error && (ins.error.code === "42703" || ins.error.code === "PGRST204") && gatewayId === "xyz") ins = await tdb(tenantId).from("deposit_history").insert([row]);
+  if (ins.error) { console.error("BOT DEPOSIT INSERT ERROR:", ins.error.message); return say(ctx, "Could not save the payment order. Try again.", [[cb("‹ Back", "t")]]); }
+  const needsUtr = gatewayNeedsUtr(gatewayId);
+  await setState(tenantId, ctx.chatId, { step: "topup", order_id: o.order_id, needs_utr: needsUtr, amount: o.amountText });
+  const caption = `▍<b>Pay ${money(Number(o.amountText))}</b>\n\n1️⃣ Scan the QR with any UPI app${o.upi_id ? `\n   or pay to <code>${esc(o.upi_id)}</code>` : ""}\n2️⃣ Pay the <b>exact</b> amount\n3️⃣ Tap <b>I have paid</b>${needsUtr ? " and send the UTR number" : ""}\n\n🧾 Ref <code>${esc(o.order_id)}</code>`;
+  const markup = { inline_keyboard: [[cb("✅ I have paid", "tv")], [cb("✖ Cancel", "tx")]] };
+  if (ctx.msgId) await tgApi(ctx.cfg.token, "deleteMessage", { chat_id: ctx.chatId, message_id: ctx.msgId });
+  const photo = /^https?:\/\//i.test(String(o.qr_url ?? "")) ? await tgApi(ctx.cfg.token, "sendPhoto", { chat_id: ctx.chatId, photo: o.qr_url, caption, parse_mode: "HTML", reply_markup: markup }) : { ok: false };
+  if (!photo.ok) await tgApi(ctx.cfg.token, "sendMessage", { chat_id: ctx.chatId, text: caption + (o.upi_link ? `\n\n<code>${esc(o.upi_link)}</code>` : ""), parse_mode: "HTML", reply_markup: markup });
+}
+
+/** Same checks as the website verify route (gateway confirms the exact order, amount must match, credit in one DB transaction). */
+async function topupVerify(ctx: Ctx, utrIn = "") {
+  if (!ctx.user) return signInPrompt(ctx);
+  const tenantId = ctx.tenant.id, { username } = ctx.user;
+  const st = await getState(tenantId, ctx.chatId);
+  if (st.step !== "topup" && st.step !== "utr") return say(ctx, "No payment is waiting. Start a new one.", [[cb("💳 Add balance", "t"), cb("‹ Menu", "h")]]);
+  const orderId = String(st.order_id ?? "");
+  const needsUtr = st.needs_utr === true;
+  const utr = utrIn.replace(/\D/g, "");
+  if (needsUtr && (utr.length < 10 || utr.length > 30)) {
+    await setState(tenantId, ctx.chatId, { ...st, step: "utr" });
+    return say(ctx, "Send the <b>UTR</b> number from your payment (10 to 30 digits).", [[cb("✖ Cancel", "tx")]]);
+  }
+  if (!rateLimit(`shopbot-verify:${tenantId}:${username}`, 20, 60_000)) return say(ctx, "Too many attempts. Wait a minute.", [[cb("🔄 Check again", "tv")]]);
+  const dep = await tdb(tenantId).from("deposit_history").select("*").eq("gateway_order_id", orderId).maybeSingle();
+  const d: any = dep.data;
+  if (dep.error || !d || d.username !== username) return say(ctx, "Payment order not found.", [[cb("‹ Menu", "h")]]);
+  if (d.status === "success") { await setState(tenantId, ctx.chatId, {}); return say(ctx, "This payment was already added to your wallet.", [[cb("‹ Menu", "h")]]); }
+  if (d.status !== "pending") return say(ctx, "This payment can no longer be checked. Start a new one.", [[cb("💳 Add balance", "t")]]);
+  const gatewayId = resolveGatewayId(d.gateway);
+  const cfg = await getGatewayConfig(gatewayId, false, tenantId);
+  if (!cfg.apiKey) return say(ctx, "Payments are not available right now.", [[cb("‹ Menu", "h")]]);
+  const v = await verifyGatewayPayment(cfg, { orderId, utr });
+  const again = [[cb("🔄 Check again", "tv")], [cb("✖ Cancel", "tx")]];
+  if (v.state === "pending") return say(ctx, "⏳ Payment not received yet. Wait a few seconds after paying, then check again.", again);
+  if (v.state === "expired") { await setState(tenantId, ctx.chatId, {}); return say(ctx, "This payment expired. Please start a new one.", [[cb("💳 Add balance", "t")]]); }
+  if (v.state === "failed") return say(ctx, esc(v.message || "Could not verify the payment."), needsUtr ? [[cb("🔄 Send UTR again", "tv")], [cb("✖ Cancel", "tx")]] : again);
+  const expected = Number(d.amount), paid = Number(v.amount);
+  if (!Number.isFinite(expected) || !Number.isFinite(paid) || expected <= 0 || Math.abs(expected - paid) > 0.01) return say(ctx, "The paid amount does not match the order. Contact support with your reference.", [[cb("‹ Menu", "h")]]);
+  const verifiedUtr = needsUtr ? (String(v.utr || utr).replace(/\D/g, "") || utr) : normalizeBankReference(orderId, v.utr, { fallbackToOrder: true });
+  const fin = await finalizeDeposit(tenantId, orderId, username, verifiedUtr, expected);
+  if (fin.ok) {
+    try {
+      const now = new Date().toISOString();
+      await tdb(tenantId).from("wallet_transactions").update({ created_at: now }).eq("username", username).eq("type", "deposit").is("created_at", null);
+      await tdb(tenantId).from("deposit_history").update({ updated_at: now }).eq("gateway_order_id", orderId);
+    } catch {}
+    await setState(tenantId, ctx.chatId, {});
+    return say(ctx, `✅ <b>${money(expected)}</b> added.\n\n💰 Wallet  <b>${money(fin.balance)}</b>`, [[cb("🛍 Store", "s"), cb("‹ Menu", "h")]]);
+  }
+  if (fin.status === "already_verified") return say(ctx, "This payment was already added to your wallet.", [[cb("‹ Menu", "h")]]);
+  if (fin.status === "duplicate_utr") return say(ctx, "This UTR was already used for another payment.", [[cb("‹ Menu", "h")]]);
+  return say(ctx, "Your payment was verified, but the credit could not be confirmed. Do <b>not</b> pay again. Tap check again, or contact support with your reference.", [[cb("🔄 Check again", "tv")]]);
+}
+
+/* ---------------- become reseller ---------------- */
+async function resellerOffer(ctx: Ctx) {
+  if (!ctx.user || !ctx.cfg.features.reseller || ctx.user.role !== "user") return home(ctx);
+  const o = await getStoreOptions(ctx.tenant.id);
+  if (!(o.upgradePrice >= 1)) return home(ctx);
+  const bal = (await getBalance(ctx.tenant.id, ctx.user.username)) ?? 0;
+  const short = bal < o.upgradePrice;
+  const rows: Btn[][] = [];
+  if (!short) rows.push([cb(`✅ Upgrade for ${money(o.upgradePrice)}`, "ru")]);
+  else if (ctx.cfg.features.topup) rows.push([cb("💳 Add balance", "t")]);
+  rows.push([cb("‹ Menu", "h")]);
+  await say(ctx, `▍<b>Become a reseller</b>\n\nGet reseller prices on every product.\n\n💵 One-time  <b>${money(o.upgradePrice)}</b>\n💰 Wallet  <b>${money(bal)}</b>${short ? "\n\n⚠️ Not enough balance." : ""}`, rows);
+}
+async function resellerDo(ctx: Ctx) {
+  if (!ctx.user || !ctx.cfg.features.reseller) return home(ctx);
+  if (!canTransact(ctx.tenant)) return say(ctx, esc(SUSPENDED_MESSAGE), [[cb("‹ Menu", "h")]]);
+  const r = await upgradeToReseller(ctx.tenant.id, { id: ctx.user.id, username: ctx.user.username, role: ctx.user.role }, { ignoreSwitch: true });
+  if (!r.ok) return say(ctx, esc(r.error), [[cb("‹ Menu", "h")]]);
+  await say(ctx, `🎉 <b>You are a reseller now.</b>\n\nReseller prices are active.\n💰 Wallet  <b>${money(r.balance)}</b>`, [[cb("🛍 Store", "s"), cb("‹ Menu", "h")]]);
+}
+
+/** Bot-only stores (website OFF): the customer's Telegram account becomes a store account automatically. */
+async function ensureBotAccount(tenantId: string, chatId: number): Promise<Linked> {
+  const username = `tg${chatId}`;
+  const db = tdb(tenantId);
+  const ex = await db.from("users").select("id, username, role, mobile_number").eq("username", username).maybeSingle();
+  let d: any = ex.data;
+  if (!d) {
+    const ins = await db.from("users").insert([{ username, password: hashPassword(randomBytes(24).toString("hex")), email: "", mobile_number: `tg${chatId}`, role: "user" }]);
+    if (ins.error) { console.error("BOT ACCOUNT CREATE ERROR:", ins.error.message); return null; }
+    const again = await db.from("users").select("id, username, role, mobile_number").eq("username", username).maybeSingle();
+    d = again.data;
+  }
+  if (!d) return null;
+  await setLinked(tenantId, chatId, username);
+  return { id: String(d.id), username, role: normalizeRole(d.role), mobile: String(d.mobile_number ?? "") };
+}
+
 /* ---------------- entry point ---------------- */
 export async function handleBotUpdate(tenant: Tenant, cfg: BotConfig, update: any) {
   const m = update?.message, q = update?.callback_query;
@@ -278,7 +416,8 @@ export async function handleBotUpdate(tenant: Tenant, cfg: BotConfig, update: an
   if (!chat || chat.type !== "private") return;
   const chatId = Number(chat.id);
   if (!Number.isFinite(chatId)) return;
-  const user = await getLinked(tenant.id, chatId);
+  let user = await getLinked(tenant.id, chatId);
+  if (!user && !cfg.website) user = await ensureBotAccount(tenant.id, chatId);
   const site = await storeSiteUrl(tenant.id);
   const ctx: Ctx = { tenant, cfg, chatId, msgId: q?.message?.message_id ?? null, user, site };
 
@@ -289,8 +428,8 @@ export async function handleBotUpdate(tenant: Tenant, cfg: BotConfig, update: an
     const n = (i: number) => Math.max(0, Math.min(10_000, parseInt(p[i] ?? "0", 10) || 0));
     switch (p[0]) {
       case "h": await setState(tenant.id, chatId, {}); return home(ctx);
-      case "in": return signInPrompt(ctx);
-      case "out": await setLinked(tenant.id, chatId, null); await setState(tenant.id, chatId, {}); return home({ ...ctx, user: null });
+      case "in": return cfg.website ? signInPrompt(ctx) : home(ctx);
+      case "out": if (!cfg.website) return home(ctx); await setLinked(tenant.id, chatId, null); await setState(tenant.id, chatId, {}); return home({ ...ctx, user: null });
       case "s": return cfg.features.shop ? categories(ctx) : home(ctx);
       case "c": return cfg.features.shop ? productList(ctx, n(1), n(2)) : home(ctx);
       case "p": return cfg.features.shop ? productPage(ctx, n(1), n(2)) : home(ctx);
@@ -298,6 +437,13 @@ export async function handleBotUpdate(tenant: Tenant, cfg: BotConfig, update: an
       case "y": return cfg.features.shop ? payNow(ctx, String(p[1] ?? "")) : home(ctx);
       case "o": return cfg.features.orders ? orders(ctx) : home(ctx);
       case "r": return resetList(ctx);
+      case "t": return cfg.features.topup ? topupMenu(ctx) : home(ctx);
+      case "ta": return cfg.features.topup ? topupCreate(ctx, Number(p[1])) : home(ctx);
+      case "tc": if (!cfg.features.topup || !user) return home(ctx); await setState(tenant.id, chatId, { step: "amt" }); return say(ctx, "Send the amount in rupees (₹1 to ₹50000).", [[cb("✖ Cancel", "h")]]);
+      case "tv": return cfg.features.topup ? topupVerify(ctx) : home(ctx);
+      case "tx": await setState(tenant.id, chatId, {}); return home(ctx);
+      case "rs": return resellerOffer(ctx);
+      case "ru": return resellerDo(ctx);
       case "rk": {
         if (!user || !cfg.features.reset || tenant.id !== OWNER_TENANT_ID) return home(ctx);
         const r = await sarifResetApis();
@@ -317,23 +463,31 @@ export async function handleBotUpdate(tenant: Tenant, cfg: BotConfig, update: an
   if (/^\/(start|menu)\b/i.test(text)) { await setState(tenant.id, chatId, {}); return home(ctx); }
 
   const st = await getState(tenant.id, chatId);
-  if (st.step === "login_user") {
+  if (st.step === "amt" && user && cfg.features.topup) {
+    await setState(tenant.id, chatId, {});
+    const a = Number(text.replace(/[^\d.]/g, ""));
+    return topupCreate({ ...ctx, msgId: null }, a);
+  }
+  if (st.step === "utr" && user && cfg.features.topup) {
+    return topupVerify({ ...ctx, msgId: null }, text);
+  }
+  if (st.step === "login_user" && cfg.website) {
     await del();
     if (text.length > 100) return say(ctx, "That looks wrong. Send your username again.", []);
     await setState(tenant.id, chatId, { step: "login_pass", username: text });
     return say(ctx, "▍<b>Sign in</b>\n\nNow send your <b>password</b>. I will delete the message right away.", [[cb("✖ Cancel", "h")]]);
   }
-  if (st.step === "login_pass") {
+  if (st.step === "login_pass" && cfg.website) {
     await del();
     await setState(tenant.id, chatId, {});
     const ident = String(st.username ?? "");
     if (!rateLimit(`shopbot-login:${tenant.id}:${chatId}`, 6, 10 * 60_000) || !rateLimit(`shopbot-login-id:${tenant.id}:${ident.toLowerCase()}`, 10, 10 * 60_000)) return say(ctx, "Too many attempts. Try again later.", [[cb("‹ Menu", "h")]]);
     const db = tdb(tenant.id);
-    const [a, b] = await Promise.all([db.from("users").select("username, role, password").eq("username", ident).limit(5), db.from("users").select("username, role, password").eq("mobile_number", ident).limit(5)]);
+    const [a, b] = await Promise.all([db.from("users").select("id, username, role, mobile_number, password").eq("username", ident).limit(5), db.from("users").select("id, username, role, mobile_number, password").eq("mobile_number", ident).limit(5)]);
     const found = [...((a.data as any[]) ?? []), ...((b.data as any[]) ?? [])].find((u) => text.length <= 200 && verifyPassword(text, String(u.password ?? "")));
     if (!found) return say(ctx, "❌ Wrong username or password.", [[cb("🔑 Try again", "in"), cb("‹ Menu", "h")]]);
     await setLinked(tenant.id, chatId, String(found.username));
-    return home({ ...ctx, user: { username: String(found.username), role: normalizeRole(found.role) }, msgId: null });
+    return home({ ...ctx, user: { id: String(found.id), username: String(found.username), role: normalizeRole(found.role), mobile: String(found.mobile_number ?? "") }, msgId: null });
   }
   if (st.step === "reset_key" && user && cfg.features.reset && tenant.id === OWNER_TENANT_ID) {
     await setState(tenant.id, chatId, {});

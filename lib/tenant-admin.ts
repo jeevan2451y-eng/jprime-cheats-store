@@ -275,3 +275,32 @@ export async function setStorePayer(tenantId: string, username: string, actor: {
   return { ok: true as const };
 }
 
+
+
+/** OWNER: every launched Telegram shop bot with its store and store-admin name. Never returns tokens. */
+export async function listShopBots() {
+  const [own, others, tenants, apps] = await Promise.all([
+    supabaseAdmin.from("app_settings").select("key, value").eq("key", "shop_bot"),
+    supabaseAdmin.from("app_settings").select("key, value").like("key", "t:%:shop_bot").limit(1000),
+    supabaseAdmin.from("tenants").select("id, slug, brand_name, status, kind, parent_tenant_id, payer_username").limit(1000),
+    supabaseAdmin.from("tenant_applications").select("slug, coadmin_username").limit(1000),
+  ]);
+  const tn = new Map<string, any>(((tenants.data as any[]) ?? []).map((t) => [String(t.id), t]));
+  const admin = new Map<string, string>(((apps.data as any[]) ?? []).map((a) => [String(a.slug), String(a.coadmin_username ?? "")]));
+  const rows: any[] = [];
+  const push = (tenantId: string, v: any) => {
+    if (!v || typeof v !== "object" || !v.botUsername) return;
+    const t = tn.get(tenantId);
+    const parent = t?.parent_tenant_id ? tn.get(String(t.parent_tenant_id)) : null;
+    rows.push({
+      tenantId, bot: String(v.botUsername), live: v.enabled === true && !!v.token, website: v.website !== false,
+      store: tenantId === "00000000-0000-0000-0000-000000000001" ? "JPRIME STORE (main)" : String(t?.brand_name ?? t?.slug ?? tenantId.slice(0, 8)),
+      admin: tenantId === "00000000-0000-0000-0000-000000000001" ? "owner" : (admin.get(String(t?.slug ?? "")) || String(t?.payer_username ?? "") || "-"),
+      parentStore: parent ? String(parent.brand_name ?? parent.slug ?? "") : null,
+      status: tenantId === "00000000-0000-0000-0000-000000000001" ? "active" : String(t?.status ?? ""),
+    });
+  };
+  for (const r of ((own.data as any[]) ?? [])) push("00000000-0000-0000-0000-000000000001", r.value);
+  for (const r of ((others.data as any[]) ?? [])) { const m = /^t:([0-9a-f-]{36}):shop_bot$/i.exec(String(r.key)); if (m) push(m[1], r.value); }
+  return rows;
+}
