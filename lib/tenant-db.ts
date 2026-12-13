@@ -98,3 +98,11 @@ export async function writeSetting(tenantId: string, key: string, value: unknown
     .from("app_settings")
     .upsert({ key: settingKey(tenantId, key), value, updated_at: new Date().toISOString() }, { onConflict: "key" });
 }
+
+/** Settings of ONE store whose name starts with `prefix` (e.g. "shopbot_chat:"). Returns [name-without-prefix, value]. */
+export async function listSettingsByPrefix(tenantId: string, prefix: string, limit = 200): Promise<[string, any][]> {
+  const full = settingKey(tenantId, prefix);
+  const { data, error } = await supabaseAdmin.from("app_settings").select("key, value").like("key", `${full}%`).limit(limit);
+  if (error) return [];
+  return ((data as any[]) ?? []).filter((r) => String(r.key).startsWith(full)).map((r) => [String(r.key).slice(full.length), r.value]);
+}

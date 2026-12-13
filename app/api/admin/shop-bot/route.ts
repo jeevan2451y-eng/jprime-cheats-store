@@ -3,6 +3,8 @@ import { randomBytes } from "crypto";
 import { rateLimit, requireTenantAdmin } from "@/lib/auth";
 import { OWNER_TENANT_ID } from "@/lib/tenant";
 import { loadBotConfig, saveBotConfig, tgApi } from "@/lib/shop-bot";
+import { tdb, listSettingsByPrefix } from "@/lib/tenant-db";
+import { getBalance } from "@/lib/wallet";
 import { getStoreOptions, saveStoreOptions } from "@/lib/store-options";
 import { listShopBots } from "@/lib/tenant-admin";
 
@@ -31,6 +33,19 @@ export async function POST(request: NextRequest) {
   const b = await request.json().catch(() => ({}));
   const action = String(b?.action ?? "");
   const cfg = await loadBotConfig(tenantId);
+
+  if (action === "users") {
+    const linked = (await listSettingsByPrefix(tenantId, "shopbot_chat:", 100)).filter(([, v]) => v?.username);
+    const users = await Promise.all(linked.map(async ([chat, v]) => ({ chat, username: String(v.username), balance: (await getBalance(tenantId, String(v.username))) ?? 0 })));
+    return NextResponse.json({ success: true, users }, { headers: NO_STORE });
+  }
+  if (action === "ledger") {
+    const username = String(b?.username ?? "").trim().slice(0, 80);
+    const linked = await listSettingsByPrefix(tenantId, "shopbot_chat:", 500);
+    if (!username || !linked.some(([, v]) => v?.username === username)) return fail("Not a bot user.");
+    const r = await tdb(tenantId).from("wallet_transactions").select("type, amount, balance_after, description, created_at").eq("username", username).order("created_at", { ascending: false }).limit(40);
+    return NextResponse.json({ success: true, rows: (r.data as any[]) ?? [] }, { headers: NO_STORE });
+  }
 
   if (action === "connect") {
     const token = String(b?.token ?? "").trim();

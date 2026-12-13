@@ -15,6 +15,9 @@ export default function ShopBotManager() {
   const [website, setWebsite] = useState(true);
   const [price, setPrice] = useState("");
   const [f, setF] = useState({ shop: true, orders: true, topup: true, reset: false, reseller: false });
+  const [users, setUsers] = useState<any[] | null>(null);
+  const [open, setOpen] = useState("");
+  const [ledger, setLedger] = useState<any[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -28,6 +31,16 @@ export default function ShopBotManager() {
       if (j.success) { apply(j); setToken(""); setMsg({ ok: true, text: ok }); } else setMsg({ ok: false, text: j.error || "Failed." });
     } catch { setMsg({ ok: false, text: "Network error." }); }
     setBusy(false);
+  }
+
+  async function loadUsers() {
+    setUsers(null);
+    try { const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "users" }) })).json(); setUsers(j.success ? j.users : []); } catch { setUsers([]); }
+  }
+  async function showLedger(u: string) {
+    if (open === u) { setOpen(""); return; }
+    setOpen(u); setLedger(null);
+    try { const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "ledger", username: u }) })).json(); setLedger(j.success ? j.rows : []); } catch { setLedger([]); }
   }
 
   if (!v) return <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>;
@@ -85,6 +98,36 @@ export default function ShopBotManager() {
         <button disabled={busy} onClick={() => confirm("Delete this bot? It stops working and all bot settings are removed.") && call({ action: "delete" }, "Bot deleted.")} className="rounded-lg border border-red-500/40 px-4 py-2 text-sm font-bold text-red-300">Delete bot</button>
       )}
       {msg && <div className={`rounded-lg border px-3 py-2 text-xs ${msg.ok ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-red-500/30 bg-red-500/10 text-red-300"}`}>{msg.text}</div>}
+
+      <div className="space-y-2 rounded-xl border border-slate-800 p-3">
+        <div className="flex items-center justify-between">
+          <div className="text-sm font-bold text-white">Bot users{users ? ` (${users.length})` : ""}</div>
+          <button onClick={loadUsers} className="text-xs text-sky-300 underline">{users ? "Refresh" : "Load list"}</button>
+        </div>
+        {users && users.length === 0 && <div className="text-xs text-slate-400">No customer has signed in to the bot yet.</div>}
+        {users && users.length > 0 && (
+          <div className="divide-y divide-slate-800 text-xs text-slate-200">
+            {users.map((u) => (
+              <div key={u.chat} className="py-1.5">
+                <button onClick={() => showLedger(u.username)} className="flex w-full items-center justify-between text-left">
+                  <span><b>{u.username}</b> <span className="text-slate-500">· chat {u.chat}</span></span>
+                  <span className="font-bold text-emerald-300">₹{u.balance}</span>
+                </button>
+                {open === u.username && (
+                  <div className="mt-1 rounded-lg bg-slate-900 p-2">
+                    {!ledger ? <Loader2 className="h-4 w-4 animate-spin text-slate-400" /> : ledger.length === 0 ? <div className="text-slate-400">No ledger entries.</div> : ledger.map((r, i) => (
+                      <div key={i} className="flex justify-between gap-2 border-b border-slate-800 py-1 last:border-0">
+                        <span className="min-w-0 truncate">{r.description || r.type}<span className="block text-[10px] text-slate-500">{r.created_at ? new Date(r.created_at).toLocaleString("en-IN") : ""}</span></span>
+                        <span className="shrink-0 text-right">{/^(debit|purchase)/i.test(r.type) ? "-" : "+"}₹{r.amount}<span className="block text-[10px] text-slate-500">bal ₹{r.balance_after}</span></span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {v.isOwner && (
         <div className="space-y-2 rounded-xl border border-slate-800 p-3">
