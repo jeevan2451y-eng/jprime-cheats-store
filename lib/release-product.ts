@@ -1,3 +1,4 @@
+import { sarifBuyKey } from "@/lib/sarif";
 import { randomBytes } from "crypto";
 import { tdb, OWNER_TENANT_ID } from "@/lib/tenant-db";
 import {
@@ -36,6 +37,9 @@ interface CatalogPrice {
 
   // tahir seller (Admin Shops): numeric product_id
   seller3ProductId?: unknown;
+
+  // Sarif team seller (owner store only)
+  seller4ProductId?: unknown;
 
   // JPRIME API stock (co-admin stores): which OWNER product + duration this tier sells
   jprimeProductId?: unknown;
@@ -800,6 +804,12 @@ async function purchaseFromSeller3(
   }
 }
 
+async function purchaseFromSeller4(price: CatalogPrice, productName: string, duration: string) {
+  const productId = Number(String(price.seller4ProductId ?? "").trim());
+  if (!Number.isInteger(productId) || productId <= 0) return { success: false, error: `Sarif product ID is not configured for "${productName}" - "${duration}".` };
+  return sarifBuyKey(productId);
+}
+
 /**
  * One switch for all deliveries. LOCAL is only reached when the supplier really is LOCAL.
  */
@@ -815,6 +825,9 @@ async function deliverBySupplier(
   if (supplier === "JPRIME") {
     return tenantId === OWNER_TENANT_ID ? NOT_CONFIGURED : deliverFromJprime(tenantId, price, productName);
   }
+
+  // Sarif is the platform owner's own seller: never available to a co-admin store.
+  if (supplier === "SELLER4") return tenantId === OWNER_TENANT_ID ? purchaseFromSeller4(price, productName, duration) : NOT_CONFIGURED;
 
   if (supplier !== "LOCAL" && tenantId !== OWNER_TENANT_ID) {
     // A co-admin store may only use a seller it was APPROVED for, with ITS OWN key. Never the owner's key.

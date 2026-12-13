@@ -9,6 +9,26 @@ const rupees = (v: unknown) => Number(String(v ?? "").replace(/[^\d.]/g, "")) ||
 type Row = { id: string | null; guild: string; region: string; at: string; state: string; detail: string; refunded: boolean };
 const STATE: Record<string, string> = { pending: "Starting", running: "Running", done: "Finished", failed: "Failed" };
 
+/** Live price overrides (Admin > Prices) so the card shows the SAME price the server charges. */
+function useLivePrices(productName: string) {
+  const [ov, setOv] = useState<Record<string, { p: number; r?: number }>>({});
+  useEffect(() => {
+    let on = true;
+    fetch(`/api/product-prices?product=${encodeURIComponent(productName)}`, { cache: "no-store" }).then((r) => r.json()).then((j) => {
+      if (!on) return;
+      const m: Record<string, { p: number; r?: number }> = {};
+      for (const row of Array.isArray(j?.rows) ? j.rows : []) {
+        if (row.duration === "__status__") continue;
+        const p = Number(row.price_inr); if (!Number.isFinite(p) || p <= 0) continue;
+        m[String(row.duration).trim()] = { p, r: row.reseller_price != null && Number(row.reseller_price) > 0 ? Number(row.reseller_price) : undefined };
+      }
+      setOv(m);
+    }).catch(() => {});
+    return () => { on = false; };
+  }, [productName]);
+  return ov;
+}
+
 async function api(url: string, body?: unknown) {
   const res = await fetch(url, body === undefined ? { cache: "no-store" } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const j = await res.json().catch(() => ({}));
@@ -52,7 +72,9 @@ export function GloryLaunchCard({ product }: { product: Product }) {
   }, [active, load]);
 
   const tier = product.prices.find((p) => p.duration === duration) ?? product.prices[0];
-  const price = tier ? (role === "reseller" && tier.resellerPrice ? rupees(tier.resellerPrice) : rupees(tier.priceINR)) : 0;
+  const live = useLivePrices(product.name);
+  const lo = tier ? live[String(tier.duration ?? "").trim()] : undefined;
+  const price = tier ? (role === "reseller" && (lo?.r || tier.resellerPrice) ? (lo?.r ?? rupees(tier.resellerPrice)) : (lo ? lo.p : rupees(tier.priceINR))) : 0;
   const maintenance = product.status === "MAINTENANCE";
   const field = "w-full rounded-xl border border-white/15 bg-black/25 px-4 py-3 text-base font-semibold text-white outline-none placeholder:text-white/30 focus:border-violet-400";
 

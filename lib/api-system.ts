@@ -381,7 +381,7 @@ export async function guardStoreTiers(tenantId: string, product: any): Promise<{
     const sup = String(t.supplier ?? "").trim() ? normalizeSupplierLoose(t.supplier) : "";
     if (sup === null) return { ok: false, error: "Unknown supplier." };
     if (sup === "" || sup === "LOCAL") {
-      for (const k of ["seller1Pid", "seller1Duration", "seller2VariantId", "seller3ProductId", "jprimeProductId", "jprimeDuration"]) delete t[k];
+      for (const k of ["seller1Pid", "seller1Duration", "seller2VariantId", "seller3ProductId", "seller4ProductId", "jprimeProductId", "jprimeDuration"]) delete t[k];
       continue;
     }
     if (sup === "JPRIME") {
@@ -392,7 +392,7 @@ export async function guardStoreTiers(tenantId: string, product: any): Promise<{
       if (jprimeSourceId && jprimeSourceId !== src.productId) return { ok: false, error: "One product can use only one JPRIME product. Create another product for a different one." };
       jprimeSourceId = src.productId;
       t.supplier = "JPRIME"; t.jprimeProductId = src.productId; t.jprimeDuration = src.duration;
-      for (const k of ["seller1Pid", "seller1Duration", "seller2VariantId", "seller3ProductId", "sellerDuration"]) delete t[k];
+      for (const k of ["seller1Pid", "seller1Duration", "seller2VariantId", "seller3ProductId", "seller4ProductId", "sellerDuration"]) delete t[k];
       continue;
     }
     // A reseller website sells only its co-admin's stock and API (own sellers can be added later by the co-admin).

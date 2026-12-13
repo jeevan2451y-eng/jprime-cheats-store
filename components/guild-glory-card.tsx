@@ -9,6 +9,27 @@ const rupees = (v: unknown) => Number(String(v ?? "").replace(/[^\d.]/g, "")) ||
 type Region = { id: string; name: string; code: string };
 type Group = { ref: string; clan: string; regionName: string; at: string; status: string; refunded: boolean; name?: string | null; ended?: boolean };
 
+
+/** Live price overrides (Admin > Prices) so the card shows the SAME price the server charges. */
+function useLivePrices(productName: string) {
+  const [ov, setOv] = useState<Record<string, { p: number; r?: number }>>({});
+  useEffect(() => {
+    let on = true;
+    fetch(`/api/product-prices?product=${encodeURIComponent(productName)}`, { cache: "no-store" }).then((r) => r.json()).then((j) => {
+      if (!on) return;
+      const m: Record<string, { p: number; r?: number }> = {};
+      for (const row of Array.isArray(j?.rows) ? j.rows : []) {
+        if (row.duration === "__status__") continue;
+        const p = Number(row.price_inr); if (!Number.isFinite(p) || p <= 0) continue;
+        m[String(row.duration).trim()] = { p, r: row.reseller_price != null && Number(row.reseller_price) > 0 ? Number(row.reseller_price) : undefined };
+      }
+      setOv(m);
+    }).catch(() => {});
+    return () => { on = false; };
+  }, [productName]);
+  return ov;
+}
+
 async function post(url: string, body: unknown) {
   const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const j = await res.json().catch(() => ({}));
@@ -215,8 +236,15 @@ export function GuildGloryCard({ product }: { product: Product }) {
     return () => { live = false; window.removeEventListener(WALLET_BALANCE_EVENT, onBal); };
   }, [loadMe]);
 
+  const live = useLivePrices(product.name);
   const tier = product.prices.find((p) => p.duration === duration) ?? product.prices[0];
-  const priceOf = (t?: { priceINR: string; resellerPrice?: string }) => (t ? (role === "reseller" && t.resellerPrice ? rupees(t.resellerPrice) : rupees(t.priceINR)) : 0);
+  const priceOf = (t?: { duration?: string; priceINR: string; resellerPrice?: string }) => {
+    if (!t) return 0;
+    const o = live[String(t.duration ?? "").trim()];
+    const retail = o ? o.p : rupees(t.priceINR);
+    const res = o?.r ?? (t.resellerPrice ? rupees(t.resellerPrice) : 0);
+    return role === "reseller" && res ? res : retail;
+  };
   const maintenance = product.status === "MAINTENANCE";
   const features = more ? product.features : product.features.slice(0, 3);
   const say = (where: "buy" | "redeem" | "launch", kind: "ok" | "err", text: string) => setMsg({ where, kind, text });

@@ -5,7 +5,8 @@
  *   GET  /glory               your launches -> { ok, launches: [{ id, state, guild_id, price, refunded, detail }] }
  * state = pending | running | done | failed. A failed launch is refunded by the seller (refunded: true). Server only.
  */
-const BASE = "https://wwww.adminshops.com/api/v1";
+const RELAY = String(process.env.TAHIR_RELAY_URL ?? "").trim().replace(/\/+$/, "");
+const BASE = RELAY ? `${RELAY}/relay` : "https://adminshops.com/api/v1";
 
 export const isGuildNo = (v: unknown) => /^[0-9]{5,20}$/.test(String(v ?? "").trim());
 export type SellerLaunch = { id: string; state: string; guild_id: string; refunded: boolean; detail: string };
@@ -15,6 +16,7 @@ async function call(method: "GET" | "POST", path: string, body?: unknown): Promi
   if (!token) return { ok: false, json: null, error: "The seller connection is not set up yet." };
   try {
     const headers: Record<string, string> = { Authorization: `Bearer ${token}`, Accept: "application/json" };
+    if (RELAY && process.env.TAHIR_RELAY_SECRET) headers["X-Relay-Secret"] = String(process.env.TAHIR_RELAY_SECRET);
     if (body !== undefined) headers["Content-Type"] = "application/json";
     const res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: "no-store", redirect: "manual" });
     const text = (await res.text()).replace(/^﻿/, "").trim();

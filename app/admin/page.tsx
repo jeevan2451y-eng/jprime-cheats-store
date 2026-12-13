@@ -64,6 +64,8 @@ import DepositsPanel, { TodayDepositsCard } from "@/components/admin/DepositsPan
 import ApiSystemManager from "@/components/admin/ApiSystemManager";
 import GuildPartnersManager from "@/components/admin/GuildPartnersManager";
 import StoreTelegramManager from "@/components/admin/StoreTelegramManager";
+import SarifManager from "@/components/admin/SarifManager";
+import GuildCreditsTool from "@/components/admin/GuildCreditsTool";
 import { useBrand } from "@/components/brand-provider";
 
 interface ManagedUser {
@@ -96,6 +98,7 @@ type Tab =
   | "telegram"
   | "coadmins"
   | "guildapi"
+  | "sarif"
   | "branding"
   | "purchases"
   | "deposits"
@@ -815,7 +818,7 @@ export default function AdminPage() {
     { id: "gateway", label: "Payments", icon: CreditCard },
     { id: "telegram", label: "Telegram", icon: Bell },
     ...(isOwnerAdmin
-      ? ([{ id: "coadmins", label: "Co-admins", icon: Store }, { id: "guildapi", label: "Guild partners", icon: Crown }] as { id: Tab; label: string; icon: any; count?: number }[])
+      ? ([{ id: "coadmins", label: "Co-admins", icon: Store }, { id: "guildapi", label: "Guild partners", icon: Crown }, { id: "sarif", label: "Sarif", icon: KeyRound }] as { id: Tab; label: string; icon: any; count?: number }[])
       : []),
     { id: "branding", label: "Branding", icon: Palette },
     { id: "domain", label: "Domain", icon: Globe },
@@ -1447,7 +1450,8 @@ export default function AdminPage() {
 
         {/* CO-ADMIN STORES (owner only) */}
         {isOwnerAdmin && activeTab === "coadmins" && <CoAdminManager />}
-        {isOwnerAdmin && activeTab === "guildapi" && <GuildPartnersManager />}
+        {isOwnerAdmin && activeTab === "guildapi" && (<><GuildPartnersManager /><GuildCreditsTool /></>)}
+        {isOwnerAdmin && activeTab === "sarif" && <SarifManager />}
 
         {/* BRANDING (each store edits only its own) */}
         {activeTab === "branding" && <BrandingManager />}

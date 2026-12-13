@@ -310,6 +310,10 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
           seller3ProductId: String(
             x.seller3ProductId || ""
           ).trim(),
+
+          seller4ProductId: String(
+            x.seller4ProductId || ""
+          ).trim(),
         })),
     };
 
@@ -1428,6 +1432,10 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
                                 <option value="SELLER3">
                                   tahir seller
                                 </option>
+
+                                <option value="SELLER4">
+                                  sarif team
+                                </option>
                               </>
                             ) : (
                               <>
@@ -1564,6 +1572,23 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
                               placeholder="62"
                             />
 
+                          </div>
+                        )}
+
+                        {/* SELLER 4 (sarif team, owner only): numeric product_id from its catalog */}
+
+                        {tier.supplier === "SELLER4" && (
+                          <div className="mt-4">
+                            <label className="text-xs text-zinc-400">
+                              sarif team Product ID (number from its catalog, e.g. 483829)
+                            </label>
+                            <input
+                              inputMode="numeric"
+                              value={tier.seller4ProductId || ""}
+                              onChange={(e) => updateTier(index, "seller4ProductId", e.target.value.replace(/[^0-9]/g, ""))}
+                              className="w-full mt-1 p-3 rounded-xl bg-zinc-950 border border-zinc-800"
+                              placeholder="483829"
+                            />
                           </div>
                         )}
 

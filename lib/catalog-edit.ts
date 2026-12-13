@@ -35,6 +35,9 @@ export interface CatalogTier {
   // tahir seller: numeric product_id from its /catalog
   seller3ProductId?: string;
 
+  // Sarif team seller (owner store only): numeric product_id
+  seller4ProductId?: string;
+
   // JPRIME API stock (co-admin stores): the OWNER product + duration this tier sells
   jprimeProductId?: string;
   jprimeDuration?: string;
@@ -112,6 +115,7 @@ export function normalizeProduct(product: any): CatalogProduct {
 
               seller2VariantId: String(tier.seller2VariantId || ""),
               seller3ProductId: String(tier.seller3ProductId || ""),
+              seller4ProductId: String(tier.seller4ProductId || ""),
 
               ...(explicit === "JPRIME"
                 ? { jprimeProductId: String(tier.jprimeProductId || ""), jprimeDuration: String(tier.jprimeDuration || "") }
@@ -140,6 +144,8 @@ export function routingProblems(product: CatalogProduct): string[] {
       if (!String(tier.seller2VariantId || "").trim()) problems.push(`${label}: Seller 2 variant ID is empty.`);
     } else if (supplier === "SELLER3") {
       if (!String(tier.seller3ProductId || "").trim()) problems.push(`${label}: tahir seller product ID is empty.`);
+    } else if (supplier === "SELLER4") {
+      if (!String(tier.seller4ProductId || "").trim()) problems.push(`${label}: Sarif product ID is empty.`);
     } else if (supplier === "JPRIME") {
       if (!String(tier.jprimeProductId || "").trim() || !String(tier.jprimeDuration || "").trim()) problems.push(`${label}: choose the JPRIME product and duration.`);
     } else if (supplier === "LOCAL" && (hasSeller1Config(tier) || hasSeller2Config(tier) || hasSeller3Config(tier))) {
