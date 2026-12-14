@@ -649,19 +649,21 @@ async function profile(ctx: Ctx) {
   const last = rows[0]?.purchased_at ? String(rows[0].purchased_at).slice(0, 10) : "-";
   const reseller = isResellerRole(user.role);
   const L = (k: string) => tx(ctx.lang, k);
+  const title = esc(ctx.cfg.texts.profile || L("YOUR PROFILE"));
+
   const text =
-    `╭─ <b>${esc(ctx.cfg.texts.profile || L("YOUR PROFILE"))}</b>\n` +
-    `│\n` +
-    `│ 👤 <b>${esc(user.username)}</b>\n` +
-    (user.tg ? `│ ✈️ ${L("Telegram")} <b>@${esc(user.tg)}</b>\n` : "") +
-    `│ 🏷 ${reseller ? "⭐ " + L("Reseller") : L("Customer")}\n` +
-    `│\n` +
-    `│ 💰 ${L("Wallet")}  <b>${money(bal ?? 0)}</b>\n` +
-    `│ 🧾 ${L("Orders")}  <b>${rows.length}</b>\n` +
-    `│ 💸 ${L("Spent")}  <b>${money(spent)}</b>\n` +
-    `│ 🕒 ${L("Last order")}  <b>${esc(last)}</b>\n` +
-    (since ? `│ 📅 ${L("Member since")}  <b>${esc(since)}</b>\n` : "") +
-    `╰──────────────`;
+    `✦ ━━━ <b>${title}</b> ━━━ ✦\n\n` +
+    `👤 <b>${esc(user.username)}</b>\n` +
+    (user.tg ? `✈️ ${L("Telegram")}: <b>@${esc(user.tg)}</b>\n` : "") +
+    `🏷 ${reseller ? "⭐ " + L("Reseller") : L("Customer")}\n` +
+    `${LINE}\n` +
+    `💰 ${L("Wallet")}: <b>${money(bal ?? 0)}</b>\n` +
+    `🧾 ${L("Orders")}: <b>${rows.length}</b>\n` +
+    `💸 ${L("Spent")}: <b>${money(spent)}</b>\n` +
+    `🕒 ${L("Last order")}: <b>${esc(last)}</b>\n` +
+    (since ? `📅 ${L("Member since")}: <b>${esc(since)}</b>\n` : "") +
+    `${LINE}`;
+
   const rws: Btn[][] = [];
   const a: Btn[] = [];
   if (cfg.features.topup && (await topupReady(tenant))) a.push(cb("💳 Add balance", "t"));
