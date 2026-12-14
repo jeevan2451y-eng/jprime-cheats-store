@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "crypto";
 import { rateLimit, requireTenantAdmin } from "@/lib/auth";
 import { OWNER_TENANT_ID } from "@/lib/tenant";
-import { DEFAULT_WELCOME, broadcastAnnouncement, cleanLabels, listBotProducts, loadBotConfig, loadProductPrefs, saveBotConfig, saveProductPrefs, tgApi } from "@/lib/shop-bot";
+import { DEFAULT_TEXTS, DEFAULT_WELCOME, cleanLabels, cleanTexts, listBotProducts, loadBotConfig, loadProductPrefs, saveBotConfig, saveProductPrefs, tgApi } from "@/lib/shop-bot";
 import { creditWallet, debitWallet, logWalletTransaction } from "@/lib/wallet";
-import { tdb, listSettingsByPrefix } from "@/lib/tenant-db";
+import { tdb, listSettingsByPrefix, writeSetting } from "@/lib/tenant-db";
 import { getBalance } from "@/lib/wallet";
 import { getStoreOptions, saveStoreOptions } from "@/lib/store-options";
 import { listShopBots } from "@/lib/tenant-admin";
@@ -17,7 +17,7 @@ const TOKEN_RE = /^\d{5,15}:[A-Za-z0-9_-]{30,60}$/;
 
 async function view(c: Awaited<ReturnType<typeof loadBotConfig>>, isOwner: boolean, tenantId: string, withAll = false) {
   const o = await getStoreOptions(tenantId);
-  return { success: true, isOwner, connected: !!c.token && c.enabled, botUsername: c.botUsername, welcome: c.welcome || DEFAULT_WELCOME, support: c.support, howto: c.howto, channel: c.channel, fileChannel: c.fileChannel, labels: c.labels, maintenance: c.maintenance, askPhone: c.askPhone, website: c.website, features: c.features, upgradePrice: o.upgradePrice, ...(withAll && isOwner ? { bots: await listShopBots().catch(() => []) } : {}) };
+  return { success: true, isOwner, connected: !!c.token && c.enabled, botUsername: c.botUsername, welcome: c.welcome || DEFAULT_WELCOME, support: c.support, howto: c.howto, channel: c.channel, fileChannel: c.fileChannel, labels: c.labels, texts: { ...DEFAULT_TEXTS, ...c.texts }, defaults: { welcome: DEFAULT_WELCOME, ...DEFAULT_TEXTS }, maintenance: c.maintenance, askPhone: c.askPhone, website: c.website, features: c.features, upgradePrice: o.upgradePrice, ...(withAll && isOwner ? { bots: await listShopBots().catch(() => []) } : {}) };
 }
 
 /** Store admin: connect / control THIS store's Telegram shop bot. The token never leaves the server. */
@@ -41,7 +41,13 @@ export async function POST(request: NextRequest) {
     const roles = await tdb(tenantId).from("users").select("username, role").in("username", linked.map(([, v]) => String(v.username)));
     const roleOf = new Map<string, string>(((roles.data as any[]) ?? []).map((r) => [String(r.username), String(r.role)]));
     const phones = new Map<string, string>((await listSettingsByPrefix(tenantId, "shopbot_phone:", 1500)).map(([c, v]) => [c, String(v?.n ?? "")]));
-    const users = await Promise.all(linked.map(async ([chat, v]) => ({ chat, phone: phones.get(chat) ?? "", username: String(v.username), tg: String(v.tg ?? ""), role: roleOf.get(String(v.username)) ?? "user", balance: (await getBalance(tenantId, String(v.username))) ?? 0 })));
+    const tgOf = new Map<string, string>();
+    await Promise.all(linked.filter(([, v]) => !v.tg).map(async ([chat, v]) => {
+      const g = await tgApi(cfg.token, "getChat", { chat_id: Number(chat) });
+      const u = String(g.result?.username ?? "");
+      if (u) { tgOf.set(chat, u); await writeSetting(tenantId, `shopbot_chat:${chat}`, { ...v, tg: u }); }
+    }));
+    const users = await Promise.all(linked.map(async ([chat, v]) => ({ chat, phone: phones.get(chat) ?? "", username: String(v.username), tg: String(v.tg || tgOf.get(chat) || ""), role: roleOf.get(String(v.username)) ?? "user", balance: (await getBalance(tenantId, String(v.username))) ?? 0 })));
     return NextResponse.json({ success: true, users }, { headers: NO_STORE });
   }
   if (action === "ledger") {
@@ -75,30 +81,17 @@ export async function POST(request: NextRequest) {
   }
 
   if (action === "products") {
-    return NextResponse.json({ success: true, groups: await listBotProducts(tenantId) }, { headers: NO_STORE });
+    return NextResponse.json({ success: true, hideMaint: (await loadProductPrefs(tenantId)).hideMaint, groups: await listBotProducts(tenantId) }, { headers: NO_STORE });
   }
   if (action === "products_save") {
     const names = new Set((await listBotProducts(tenantId)).flatMap((g) => g.products.map((p) => p.name)));
     const hidden = (Array.isArray(b?.hidden) ? b.hidden : []).map((x: any) => String(x)).filter((n: string) => names.has(n));
     const emoji: Record<string, string> = {};
     if (b?.emoji && typeof b.emoji === "object") for (const [k, e] of Object.entries(b.emoji)) { const v = String(e ?? "").trim(); if (v && names.has(k)) { if (v.length > 40 || /[<>]/.test(v)) return fail("Emoji is too long."); emoji[k] = v; } }
-    const w = await saveProductPrefs(tenantId, { hidden, emoji });
+    const w = await saveProductPrefs(tenantId, { hidden, emoji, hideMaint: b?.hideMaint === true });
     if (w.error) return fail("Could not save.", 500);
     return NextResponse.json({ success: true }, { headers: NO_STORE });
   }
-  if (action === "announce") {
-    if (!cfg.token || !cfg.enabled) return fail("Connect the bot first.");
-    if (!rateLimit(`shop-bot-announce:${tenantId}`, 4, 60 * 60_000)) return fail("You can send 4 announcements per hour.", 429);
-    const text = String(b?.text ?? "").trim().slice(0, 3500);
-    const image = String(b?.image ?? "").trim(), video = String(b?.video ?? "").trim();
-    const btnText = String(b?.btnText ?? "").trim().slice(0, 40), btnUrl = String(b?.btnUrl ?? "").trim();
-    if (!text && !image && !video) return fail("Write a message or add an image or video link.");
-    for (const u of [image, video, btnUrl]) if (u && !/^https:\/\/\S+$/i.test(u)) return fail("Links must start with https://");
-    if (btnText && !btnUrl) return fail("Add the button link, or clear the button name.");
-    const r = await broadcastAnnouncement(tenantId, cfg, { text, image, video, btnText, btnUrl });
-    return NextResponse.json({ success: true, ...r }, { headers: NO_STORE });
-  }
-
   if (action === "connect") {
     const token = String(b?.token ?? "").trim();
     if (!TOKEN_RE.test(token)) return fail("That does not look like a bot token. Copy it from @BotFather.");
@@ -122,7 +115,7 @@ export async function POST(request: NextRequest) {
     if (cfg.token) await tgApi(cfg.token, "deleteWebhook", {});
     // delete = forget the token AND every bot setting
     const next = action === "delete"
-      ? { enabled: false, token: "", secret: "", botUsername: "", welcome: "", support: "", howto: "", channel: "", fileChannel: "", labels: {}, maintenance: false, askPhone: true, website: true, features: { shop: true, orders: true, topup: true, reset: false, reseller: false } }
+      ? { enabled: false, token: "", secret: "", botUsername: "", welcome: "", support: "", howto: "", channel: "", fileChannel: "", labels: {}, texts: {}, maintenance: false, askPhone: true, website: true, features: { shop: true, orders: true, topup: true, reset: false, reseller: false } }
       : { ...cfg, token: "", secret: "", enabled: false, botUsername: "" };
     await saveBotConfig(tenantId, next);
     return NextResponse.json(await view(next, isOwner, tenantId, true), { headers: NO_STORE });
@@ -138,6 +131,7 @@ export async function POST(request: NextRequest) {
       channel: String(b?.channel ?? "").trim().slice(0, 200),
       fileChannel: String(b?.fileChannel ?? "").trim().slice(0, 200),
       labels: cleanLabels(b?.labels),
+      texts: cleanTexts(b?.texts),
       maintenance: b?.maintenance === true,
       askPhone: b?.askPhone !== false,
       website: b?.website !== false,
