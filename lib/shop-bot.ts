@@ -20,7 +20,7 @@ import { upgradeToReseller } from "@/lib/upgrade-reseller";
 import { sarifConfigured, sarifReset, sarifResetApis } from "@/lib/sarif";
 
 export type BotFeatures = { shop: boolean; orders: boolean; topup: boolean; reset: boolean; reseller: boolean };
-export type BotConfig = { enabled: boolean; token: string; secret: string; botUsername: string; welcome: string; support: string; howto: string; channel: string; fileChannel: string; labels: Record<string, string>; texts: Record<string, string>; maintenance: boolean; askPhone: boolean; website: boolean; features: BotFeatures };
+export type BotConfig = { enabled: boolean; token: string; secret: string; botUsername: string; welcome: string; support: string; howto: string; channel: string; fileChannel: string; labels: Record<string, string>; texts: Record<string, string>; maintenance: boolean; askPhone: boolean; buttonColor: string; website: boolean; features: BotFeatures };
 export const LABEL_KEYS = ["shop", "topup", "profile", "orders", "reseller", "support", "howto", "signin", "signout", "website", "channel", "files"] as const;
 export const cleanLabels = (v: any): Record<string, string> => { const o: Record<string, string> = {}; for (const k of LABEL_KEYS) { const t = String(v?.[k] ?? "").replace(/[\u0000-\u001f<>&]/g, "").trim().slice(0, 24); if (t) o[k] = t; } return o; };
 const lbl = (c: BotConfig, k: string, d: string) => c.labels[k] || d;
@@ -44,6 +44,7 @@ export async function loadBotConfig(tenantId: string): Promise<BotConfig> {
     labels: cleanLabels(v.labels),
     texts: cleanTexts(v.texts),
     maintenance: v.maintenance === true,
+    buttonColor: ["primary", "success", "danger"].includes(v.buttonColor) ? v.buttonColor : "",
     askPhone: v.askPhone !== false,
     website: v.website !== false,
     features: { ...DEFAULT_FEATURES, ...(v.features && typeof v.features === "object" ? { shop: v.features.shop !== false, orders: v.features.orders !== false, topup: v.features.topup !== false, reset: v.features.reset === true, reseller: v.features.reseller === true } : {}) },
@@ -158,7 +159,9 @@ const sb = (text: string, data: string, style: "primary" | "success" | "danger")
 const cb = (text: string, data: string): Btn => ({ text, callback_data: data });
 
 type Linked = { id: string; username: string; role: string; mobile: string; tg: string } | null;
-type Ctx = { tenant: Tenant; cfg: BotConfig; chatId: number; msgId: number | null; user: Linked; site: string; lang: Lang };
+type Ctx = { tenant: Tenant; cfg: BotConfig; chatId: number; msgId: number | null; user: Linked; site: string; lang: Lang; isOwner: boolean };
+/** Main-menu button in the colour the store picked (empty = plain/transparent). */
+const mb = (cfg: BotConfig, text: string, data: string): Btn => (cfg.buttonColor ? sb(text, data, cfg.buttonColor as "primary" | "success" | "danger") : cb(text, data));
 
 async function say(ctx: Ctx, textIn: string, rowsIn: Btn[][] = []) {
   const text = trText(ctx.lang, textIn);
@@ -256,17 +259,17 @@ async function home(ctx: Ctx) {
   const rows: Btn[][] = [];
   const head = `<b>${esc((tenant.brandName || "Store").toUpperCase())}</b>\n${LINE}\n\n${esc(welcomeText(ctx))}\n`;
   const r1: Btn[] = [];
-  if (cfg.features.shop) r1.push(sb(lbl(cfg, "shop", "🛍 Store"), "s", "success"));
+  if (cfg.features.shop) r1.push(mb(cfg, lbl(cfg, "shop", "🛍 Store"), "s"));
   if (user) r1.push(cb(lbl(cfg, "profile", "👤 Profile"), "pf"));
   if (r1.length) rows.push(r1);
   if (cfg.features.orders && user) rows.push([cb(lbl(cfg, "orders", "📦 My orders"), "o")]);
   const r2: Btn[] = [];
-  if (cfg.features.topup && user && (await topupReady(tenant))) r2.push(sb(lbl(cfg, "topup", "💳 Add balance"), "t", "primary"));
+  if (cfg.features.topup && user && (await topupReady(tenant))) r2.push(mb(cfg, lbl(cfg, "topup", "💳 Add balance"), "t"));
   if (cfg.features.reset && user && tenant.id === OWNER_TENANT_ID && sarifConfigured()) r2.push(cb("🔐 Reset key", "r"));
   if (r2.length) rows.push(r2);
   if (cfg.features.reseller && user && user.role === "user") {
     const o = await getStoreOptions(tenant.id);
-    if (o.upgradePrice >= 1) rows.push([sb(lbl(cfg, "reseller", "⭐ Become reseller"), "rs", "primary")]);
+    if (o.upgradePrice >= 1) rows.push([mb(cfg, lbl(cfg, "reseller", "⭐ Become reseller"), "rs")]);
   }
   const r3: Btn[] = [];
   if (cfg.howto && /^https?:\/\//i.test(cfg.howto)) r3.push({ text: lbl(cfg, "howto", "📘 How to use"), url: cfg.howto });
@@ -279,6 +282,7 @@ async function home(ctx: Ctx) {
   if (cfg.website && ctx.site) r4.push({ text: lbl(cfg, "website", "🌐 Website"), url: ctx.site });
   if (r4.length) rows.push(r4);
   rows.push([cb("🈯 Language", "lg")]);
+  if (ctx.isOwner) rows.push([cb("🛠 Admin control", "ad")]);
   await say(ctx, head, rows);
 }
 
@@ -615,6 +619,62 @@ async function askPhone(ctx: Ctx) {
   });
 }
 
+/* ---------------- bot owner (admin control inside Telegram) ---------------- */
+export async function loadOwners(tenantId: string): Promise<number[]> {
+  const r = await readSetting(tenantId, "shopbot_owners");
+  return Array.isArray(r.data?.value?.chats) ? r.data.value.chats.map(Number).filter(Number.isFinite).slice(0, 5) : [];
+}
+export const saveOwners = (tenantId: string, chats: number[]) => writeSetting(tenantId, "shopbot_owners", { chats: chats.slice(0, 5) });
+/** One-time 6-digit code made on the website; the admin sends "/admin CODE" to the bot from their own Telegram. */
+export async function makeOwnerCode(tenantId: string): Promise<string> {
+  const code = String(100000 + (randomBytes(4).readUInt32BE() % 900000));
+  await writeSetting(tenantId, "shopbot_ownercode", { code, exp: Date.now() + 10 * 60_000 });
+  return code;
+}
+async function claimOwner(ctx: Ctx, given: string): Promise<boolean> {
+  if (!rateLimit(`shopbot-owner:${ctx.tenant.id}:${ctx.chatId}`, 5, 10 * 60_000)) return false;
+  const r = await readSetting(ctx.tenant.id, "shopbot_ownercode");
+  const v = r.data?.value;
+  if (!v?.code || Date.now() > Number(v.exp) || !/^\d{6}$/.test(given) || v.code !== given) return false;
+  await writeSetting(ctx.tenant.id, "shopbot_ownercode", {}); // single use
+  const cur = await loadOwners(ctx.tenant.id);
+  if (!cur.includes(ctx.chatId)) await saveOwners(ctx.tenant.id, [...cur, ctx.chatId]);
+  return true;
+}
+
+async function audience(tenantId: string, exceptChat: number): Promise<number[]> {
+  const { listSettingsByPrefix } = await import("@/lib/tenant-db");
+  const ids = new Set<number>();
+  for (const [c] of await listSettingsByPrefix(tenantId, "shopbot_seen:", 1500)) { const n = Number(c); if (Number.isFinite(n)) ids.add(n); }
+  for (const [c, v] of await listSettingsByPrefix(tenantId, "shopbot_chat:", 1500)) { const n = Number(c); if (Number.isFinite(n) && v?.username) ids.add(n); }
+  ids.delete(exceptChat);
+  return [...ids];
+}
+
+async function adminPanel(ctx: Ctx) {
+  if (!ctx.isOwner) return home(ctx);
+  const n = (await audience(ctx.tenant.id, ctx.chatId)).length;
+  await say(ctx, `✦ ━━ <b>ADMIN CONTROL</b> ━━ ✦\nOnly you can see this.\n\n🛠 Maintenance  <b>${ctx.cfg.maintenance ? "ON" : "OFF"}</b>\n👥 Bot users  <b>${n}</b>\n\nThe maintenance switch is the same one as on your website.`, [
+    [cb(ctx.cfg.maintenance ? "✅ Turn maintenance OFF" : "🛠 Turn maintenance ON", "am")],
+    [cb("📣 Send announcement", "an")],
+    [cb("‹ Menu", "h")],
+  ]);
+}
+
+/** Copies the owner's message (text, photo, video, file, forwarded post...) to every bot user. */
+async function sendAnnouncement(ctx: Ctx, mid: number): Promise<{ sent: number; failed: number }> {
+  const list = await audience(ctx.tenant.id, ctx.chatId);
+  let sent = 0, failed = 0;
+  const started = Date.now();
+  for (let i = 0; i < list.length; i += 20) {
+    if (Date.now() - started > 45_000) { failed += list.length - i; break; } // stay inside the 60 second limit
+    const res = await Promise.all(list.slice(i, i + 20).map((c) => tgApi(ctx.cfg.token, "copyMessage", { chat_id: c, from_chat_id: ctx.chatId, message_id: mid }).then((r) => r.ok).catch(() => false)));
+    for (const ok of res) ok ? sent++ : failed++;
+    await new Promise((r) => setTimeout(r, 700));
+  }
+  return { sent, failed };
+}
+
 /* ---------------- entry point ---------------- */
 export async function handleBotUpdate(tenant: Tenant, cfg: BotConfig, update: any) {
   const m = update?.message, q = update?.callback_query;
@@ -628,9 +688,32 @@ export async function handleBotUpdate(tenant: Tenant, cfg: BotConfig, update: an
   if (!user && !cfg.website) user = await ensureBotAccount(tenant.id, chatId, tgName);
   else if (user && tgName && user.tg !== tgName) { user = { ...user, tg: tgName }; await setLinked(tenant.id, chatId, user.username, tgName); }
   const site = await storeSiteUrl(tenant.id);
-  const ctx: Ctx = { tenant, cfg, chatId, msgId: q?.message?.message_id ?? null, user, site, lang };
+  const isOwner = (await loadOwners(tenant.id)).includes(chatId);
+  const ctx: Ctx = { tenant, cfg, chatId, msgId: q?.message?.message_id ?? null, user, site, lang, isOwner };
 
-  if (cfg.maintenance) {
+  // "/admin 123456" links this Telegram account as the bot owner (code made on the website)
+  const adminCmd = /^\/admin(?:@\w+)?(?:\s+(\d{6}))?\s*$/i.exec(String(m?.text ?? ""));
+  if (adminCmd) {
+    if (isOwner) return adminPanel(ctx);
+    if (adminCmd[1] && (await claimOwner(ctx, adminCmd[1]))) {
+      await tgApi(cfg.token, "sendMessage", { chat_id: chatId, text: "✅ You are now the owner of this bot. You will see 🛠 Admin control in the menu." });
+      return home({ ...ctx, isOwner: true, msgId: null });
+    }
+    return void (await tgApi(cfg.token, "sendMessage", { chat_id: chatId, text: "That code is wrong or expired. Make a new one on your website." }));
+  }
+
+  // owner is sending the announcement message (any type: text, photo, video, file, forwarded post)
+  if (m && isOwner) {
+    const st0 = await getState(tenant.id, chatId);
+    if (st0.step === "ann" && !String(m.text ?? "").startsWith("/")) {
+      await setState(tenant.id, chatId, { step: "annok", mid: m.message_id });
+      const n = (await audience(tenant.id, chatId)).length;
+      await tgApi(cfg.token, "sendMessage", { chat_id: chatId, text: `👆 This is what ${n} user(s) will receive. Send it?`, reply_to_message_id: m.message_id, reply_markup: { inline_keyboard: [[cb("✅ Send to all", "ay")], [cb("✖ Cancel", "h")]] } });
+      return;
+    }
+  }
+
+  if (cfg.maintenance && !isOwner) {
     if (q) await tgApi(cfg.token, "answerCallbackQuery", { callback_query_id: q.id });
     return maintenanceScreen(ctx);
   }
@@ -646,7 +729,7 @@ export async function handleBotUpdate(tenant: Tenant, cfg: BotConfig, update: an
     return home({ ...ctx, msgId: null });
   }
   if (m && /^\/(start|menu)\b/i.test(String(m.text ?? ""))) await writeSetting(tenant.id, `shopbot_seen:${chatId}`, { at: new Date().toISOString().slice(0, 10) });
-  if (cfg.askPhone) {
+  if (cfg.askPhone && !isOwner) {
     const ph = await readSetting(tenant.id, PHONE_KEY(chatId));
     if (!ph.data?.value?.n) { if (q) await tgApi(cfg.token, "answerCallbackQuery", { callback_query_id: q.id }); return askPhone({ ...ctx, msgId: null }); }
   }
@@ -658,6 +741,27 @@ export async function handleBotUpdate(tenant: Tenant, cfg: BotConfig, update: an
     const n = (i: number) => Math.max(0, Math.min(10_000, parseInt(p[i] ?? "0", 10) || 0));
     switch (p[0]) {
       case "h": await setState(tenant.id, chatId, {}); return home(ctx);
+      case "ad": return adminPanel(ctx);
+      case "am": {
+        if (!isOwner) return home(ctx);
+        const next = { ...cfg, maintenance: !cfg.maintenance };
+        await saveBotConfig(tenant.id, next);
+        return adminPanel({ ...ctx, cfg: next });
+      }
+      case "an": {
+        if (!isOwner) return home(ctx);
+        await setState(tenant.id, chatId, { step: "ann" });
+        return say(ctx, "✦ ━━ <b>ANNOUNCEMENT</b> ━━ ✦\nSend me the message now. It can be text, a photo, a video, a file, or a message you forward to me.\n\nI will show you a preview before anything is sent.", [[cb("✖ Cancel", "h")]]);
+      }
+      case "ay": {
+        if (!isOwner) return home(ctx);
+        const st1 = await getState(tenant.id, chatId);
+        if (st1.step !== "annok" || !st1.mid) return adminPanel(ctx);
+        await setState(tenant.id, chatId, {});
+        await say(ctx, "📣 Sending… please wait.", []);
+        const r = await sendAnnouncement(ctx, Number(st1.mid));
+        return say({ ...ctx, msgId: null }, `✅ Announcement sent to <b>${r.sent}</b> user(s).${r.failed ? `\n⚠️ ${r.failed} could not receive it (they may have blocked the bot).` : ""}`, [[cb("🛠 Admin control", "ad"), cb("‹ Menu", "h")]]);
+      }
       case "in": return cfg.website ? signInPrompt(ctx) : home(ctx);
       case "out": if (!cfg.website) return home(ctx); await setLinked(tenant.id, chatId, null); await setState(tenant.id, chatId, {}); return home({ ...ctx, user: null });
       case "s": return cfg.features.shop ? categories(ctx) : home(ctx);

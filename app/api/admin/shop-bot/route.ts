@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "crypto";
 import { rateLimit, requireTenantAdmin } from "@/lib/auth";
 import { OWNER_TENANT_ID } from "@/lib/tenant";
-import { DEFAULT_TEXTS, DEFAULT_WELCOME, cleanLabels, cleanTexts, listBotProducts, loadBotConfig, loadProductPrefs, saveBotConfig, saveProductPrefs, tgApi } from "@/lib/shop-bot";
+import { loadOwners, makeOwnerCode, saveOwners, DEFAULT_TEXTS, DEFAULT_WELCOME, cleanLabels, cleanTexts, listBotProducts, loadBotConfig, loadProductPrefs, saveBotConfig, saveProductPrefs, tgApi } from "@/lib/shop-bot";
 import { creditWallet, debitWallet, logWalletTransaction } from "@/lib/wallet";
 import { tdb, listSettingsByPrefix, writeSetting } from "@/lib/tenant-db";
 import { getBalance } from "@/lib/wallet";
@@ -17,7 +17,7 @@ const TOKEN_RE = /^\d{5,15}:[A-Za-z0-9_-]{30,60}$/;
 
 async function view(c: Awaited<ReturnType<typeof loadBotConfig>>, isOwner: boolean, tenantId: string, withAll = false) {
   const o = await getStoreOptions(tenantId);
-  return { success: true, isOwner, connected: !!c.token && c.enabled, botUsername: c.botUsername, welcome: c.welcome || DEFAULT_WELCOME, support: c.support, howto: c.howto, channel: c.channel, fileChannel: c.fileChannel, labels: c.labels, texts: { ...DEFAULT_TEXTS, ...c.texts }, defaults: { welcome: DEFAULT_WELCOME, ...DEFAULT_TEXTS }, maintenance: c.maintenance, askPhone: c.askPhone, website: c.website, features: c.features, upgradePrice: o.upgradePrice, ...(withAll && isOwner ? { bots: await listShopBots().catch(() => []) } : {}) };
+  return { success: true, isOwner, connected: !!c.token && c.enabled, botUsername: c.botUsername, welcome: c.welcome || DEFAULT_WELCOME, support: c.support, howto: c.howto, channel: c.channel, fileChannel: c.fileChannel, labels: c.labels, texts: { ...DEFAULT_TEXTS, ...c.texts }, defaults: { welcome: DEFAULT_WELCOME, ...DEFAULT_TEXTS }, buttonColor: c.buttonColor, owners: (await loadOwners(tenantId)).length, maintenance: c.maintenance, askPhone: c.askPhone, website: c.website, features: c.features, upgradePrice: o.upgradePrice, ...(withAll && isOwner ? { bots: await listShopBots().catch(() => []) } : {}) };
 }
 
 /** Store admin: connect / control THIS store's Telegram shop bot. The token never leaves the server. */
@@ -92,6 +92,15 @@ export async function POST(request: NextRequest) {
     if (w.error) return fail("Could not save.", 500);
     return NextResponse.json({ success: true }, { headers: NO_STORE });
   }
+  if (action === "owner_code") {
+    if (!cfg.token || !cfg.enabled) return fail("Connect the bot first.");
+    return NextResponse.json({ success: true, code: await makeOwnerCode(tenantId), minutes: 10 }, { headers: NO_STORE });
+  }
+  if (action === "owner_unlink") {
+    await saveOwners(tenantId, []);
+    return NextResponse.json(await view(cfg, isOwner, tenantId, true), { headers: NO_STORE });
+  }
+
   if (action === "connect") {
     const token = String(b?.token ?? "").trim();
     if (!TOKEN_RE.test(token)) return fail("That does not look like a bot token. Copy it from @BotFather.");
@@ -115,7 +124,7 @@ export async function POST(request: NextRequest) {
     if (cfg.token) await tgApi(cfg.token, "deleteWebhook", {});
     // delete = forget the token AND every bot setting
     const next = action === "delete"
-      ? { enabled: false, token: "", secret: "", botUsername: "", welcome: "", support: "", howto: "", channel: "", fileChannel: "", labels: {}, texts: {}, maintenance: false, askPhone: true, website: true, features: { shop: true, orders: true, topup: true, reset: false, reseller: false } }
+      ? { enabled: false, token: "", secret: "", botUsername: "", welcome: "", support: "", howto: "", channel: "", fileChannel: "", labels: {}, texts: {}, buttonColor: "", maintenance: false, askPhone: true, website: true, features: { shop: true, orders: true, topup: true, reset: false, reseller: false } }
       : { ...cfg, token: "", secret: "", enabled: false, botUsername: "" };
     await saveBotConfig(tenantId, next);
     return NextResponse.json(await view(next, isOwner, tenantId, true), { headers: NO_STORE });
@@ -133,6 +142,7 @@ export async function POST(request: NextRequest) {
       labels: cleanLabels(b?.labels),
       texts: cleanTexts(b?.texts),
       maintenance: b?.maintenance === true,
+      buttonColor: ["primary", "success", "danger"].includes(String(b?.buttonColor)) ? String(b.buttonColor) : "",
       askPhone: b?.askPhone !== false,
       website: b?.website !== false,
       features: {

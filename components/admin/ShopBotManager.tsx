@@ -18,6 +18,8 @@ export default function ShopBotManager() {
   const [amt, setAmt] = useState("");
   const [website, setWebsite] = useState(true);
   const [maint, setMaint] = useState(false);
+  const [color, setColor] = useState("");
+  const [code, setCode] = useState("");
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [hideMaint, setHideMaint] = useState(false);
   const [askPhone, setAskPhone] = useState(true);
@@ -32,7 +34,7 @@ export default function ShopBotManager() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  function apply(j: any) { setV(j); setWelcome(j.welcome || ""); setSupport(j.support || ""); setHowto(j.howto || ""); setChannel(j.channel || ""); setFileChannel(j.fileChannel || ""); setLabels(j.labels || {}); setWebsite(j.website !== false); setMaint(j.maintenance === true); setTexts({ welcome: j.welcome || "", ...(j.texts || {}) }); setAskPhone(j.askPhone !== false); setF(j.features); setPrice(String(j.upgradePrice ?? "")); }
+  function apply(j: any) { setV(j); setWelcome(j.welcome || ""); setSupport(j.support || ""); setHowto(j.howto || ""); setChannel(j.channel || ""); setFileChannel(j.fileChannel || ""); setLabels(j.labels || {}); setWebsite(j.website !== false); setMaint(j.maintenance === true); setColor(j.buttonColor || ""); setTexts({ welcome: j.welcome || "", ...(j.texts || {}) }); setAskPhone(j.askPhone !== false); setF(j.features); setPrice(String(j.upgradePrice ?? "")); }
   useEffect(() => { fetch("/api/admin/shop-bot", { cache: "no-store" }).then((r) => r.json()).then((j) => j.success && apply(j)).catch(() => {}); }, []);
 
   async function call(body: any, ok: string) {
@@ -133,6 +135,15 @@ export default function ShopBotManager() {
           <span><b>Connect with website</b><br /><span className="text-xs text-slate-400">ON: customers sign in with their website account and the Website button shows. OFF: bot only. No sign in, no website link; every customer gets an account automatically from Telegram.</span></span>
         </label>
 
+        <div className="rounded-lg border border-slate-800 p-2 text-sm text-slate-200">
+          <div className="mb-1 font-bold">Button colour</div>
+          <div className="flex flex-wrap gap-2">
+            {([["", "Transparent"], ["primary", "Blue"], ["success", "Green"], ["danger", "Red"]] as [string, string][]).map(([k, n]) => (
+              <button key={k} type="button" onClick={() => setColor(k)} className={`rounded-lg border px-3 py-1 text-xs ${color === k ? "border-indigo-400 bg-indigo-500/20 text-white" : "border-slate-700 text-slate-300"} ${k === "primary" ? "text-sky-300" : k === "success" ? "text-emerald-300" : k === "danger" ? "text-red-300" : ""}`}>{n}</button>
+            ))}
+          </div>
+          <div className="mt-1 text-xs text-slate-400">Colour of your main menu buttons in the bot. Each bot can have its own colour.</div>
+        </div>
         <label className="flex items-start gap-2 text-sm text-slate-200 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2">
           <input type="checkbox" className="mt-1" checked={maint} onChange={(e) => setMaint(e.target.checked)} />
           <span><b>Bot maintenance</b><br /><span className="text-xs text-slate-400">ON: every customer sees "Bot under maintenance, please wait" with your support username. Your website is not affected.</span></span>
@@ -152,13 +163,21 @@ export default function ShopBotManager() {
             <span className="text-xs text-slate-400">(same price as your website upgrade)</span>
           </div>
         )}
-        <button disabled={busy} onClick={() => call({ action: "save", welcome: texts.welcome ?? welcome, texts, support, howto, channel, fileChannel, labels, maintenance: maint, askPhone, website, features: f, upgradePrice: f.reseller ? price : undefined }, "Saved.")} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Save bot control</button>
+        <button disabled={busy} onClick={() => call({ action: "save", welcome: texts.welcome ?? welcome, texts, support, howto, channel, fileChannel, labels, maintenance: maint, buttonColor: color, askPhone, website, features: f, upgradePrice: f.reseller ? price : undefined }, "Saved.")} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Save bot control</button>
       </div>
 
       {(v.connected || v.botUsername) && (
         <button disabled={busy} onClick={() => confirm("Delete this bot? It stops working and all bot settings are removed.") && call({ action: "delete" }, "Bot deleted.")} className="rounded-lg border border-red-500/40 px-4 py-2 text-sm font-bold text-red-300">Delete bot</button>
       )}
       {msg && <div className={`rounded-lg border px-3 py-2 text-xs ${msg.ok ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-red-500/30 bg-red-500/10 text-red-300"}`}>{msg.text}</div>}
+
+      <div className="space-y-2 rounded-xl border border-slate-800 p-3">
+        <div className="text-sm font-bold text-white">Bot owner control in Telegram</div>
+        <p className="text-xs text-slate-400">Link your own Telegram so <b>only you</b> see a 🛠 Admin control button inside the bot: turn maintenance on or off (same switch as here) and send announcements (text, photo, video, file or a forwarded message) to all bot users. Other customers never see it.</p>
+        <div className="text-xs text-slate-300">Linked owner accounts: <b>{v.owners ?? 0}</b>{(v.owners ?? 0) > 0 && <button disabled={busy} onClick={() => confirm("Remove admin access from every linked Telegram account?") && call({ action: "owner_unlink" }, "Owner access removed.")} className="ml-3 text-red-300 underline">Unlink all</button>}</div>
+        <button disabled={busy || !v.connected} onClick={async () => { const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "owner_code" }) })).json(); setCode(j.success ? j.code : ""); setMsg(j.success ? null : { ok: false, text: j.error || "Failed." }); }} className="rounded-lg bg-slate-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Get my link code</button>
+        {code && <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2 text-sm text-emerald-200">Open your bot in Telegram and send:<br /><code className="text-base font-bold">/admin {code}</code><br /><span className="text-xs text-emerald-300/80">The code works once and expires in 10 minutes.</span></div>}
+      </div>
 
       <div className="space-y-2 rounded-xl border border-slate-800 p-3">
         <div className="flex items-center justify-between">
