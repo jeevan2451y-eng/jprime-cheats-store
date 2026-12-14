@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "crypto";
 import { rateLimit, requireTenantAdmin } from "@/lib/auth";
 import { OWNER_TENANT_ID } from "@/lib/tenant";
-import { loadBotConfig, saveBotConfig, tgApi } from "@/lib/shop-bot";
+import { cleanLabels, loadBotConfig, saveBotConfig, tgApi } from "@/lib/shop-bot";
+import { creditWallet, debitWallet, logWalletTransaction } from "@/lib/wallet";
 import { tdb, listSettingsByPrefix } from "@/lib/tenant-db";
 import { getBalance } from "@/lib/wallet";
 import { getStoreOptions, saveStoreOptions } from "@/lib/store-options";
@@ -15,7 +16,7 @@ const TOKEN_RE = /^\d{5,15}:[A-Za-z0-9_-]{30,60}$/;
 
 async function view(c: Awaited<ReturnType<typeof loadBotConfig>>, isOwner: boolean, tenantId: string, withAll = false) {
   const o = await getStoreOptions(tenantId);
-  return { success: true, isOwner, connected: !!c.token && c.enabled, botUsername: c.botUsername, welcome: c.welcome, support: c.support, howto: c.howto, website: c.website, features: c.features, upgradePrice: o.upgradePrice, ...(withAll && isOwner ? { bots: await listShopBots().catch(() => []) } : {}) };
+  return { success: true, isOwner, connected: !!c.token && c.enabled, botUsername: c.botUsername, welcome: c.welcome, support: c.support, howto: c.howto, channel: c.channel, fileChannel: c.fileChannel, labels: c.labels, website: c.website, features: c.features, upgradePrice: o.upgradePrice, ...(withAll && isOwner ? { bots: await listShopBots().catch(() => []) } : {}) };
 }
 
 /** Store admin: connect / control THIS store's Telegram shop bot. The token never leaves the server. */
@@ -36,7 +37,9 @@ export async function POST(request: NextRequest) {
 
   if (action === "users") {
     const linked = (await listSettingsByPrefix(tenantId, "shopbot_chat:", 100)).filter(([, v]) => v?.username);
-    const users = await Promise.all(linked.map(async ([chat, v]) => ({ chat, username: String(v.username), balance: (await getBalance(tenantId, String(v.username))) ?? 0 })));
+    const roles = await tdb(tenantId).from("users").select("username, role").in("username", linked.map(([, v]) => String(v.username)));
+    const roleOf = new Map<string, string>(((roles.data as any[]) ?? []).map((r) => [String(r.username), String(r.role)]));
+    const users = await Promise.all(linked.map(async ([chat, v]) => ({ chat, username: String(v.username), role: roleOf.get(String(v.username)) ?? "user", balance: (await getBalance(tenantId, String(v.username))) ?? 0 })));
     return NextResponse.json({ success: true, users }, { headers: NO_STORE });
   }
   if (action === "ledger") {
@@ -45,6 +48,28 @@ export async function POST(request: NextRequest) {
     if (!username || !linked.some(([, v]) => v?.username === username)) return fail("Not a bot user.");
     const r = await tdb(tenantId).from("wallet_transactions").select("type, amount, balance_after, description, created_at").eq("username", username).order("created_at", { ascending: false }).limit(40);
     return NextResponse.json({ success: true, rows: (r.data as any[]) ?? [] }, { headers: NO_STORE });
+  }
+
+  if (action === "wallet" || action === "role") {
+    const username = String(b?.username ?? "").trim().slice(0, 80);
+    const linked = await listSettingsByPrefix(tenantId, "shopbot_chat:", 500);
+    if (!username || !linked.some(([, v]) => v?.username === username)) return fail("Not a bot user.");
+    if (action === "role") {
+      const role = String(b?.role ?? "");
+      if (role !== "user" && role !== "reseller") return fail("Role must be user or reseller.");
+      // only plain customers/resellers can be switched here, never an admin account
+      const up = await tdb(tenantId).from("users").update({ role }).eq("username", username).in("role", ["user", "reseller"]).select("id");
+      if (up.error || !Array.isArray(up.data) || up.data.length !== 1) return fail("Could not change the role.");
+      return NextResponse.json({ success: true }, { headers: NO_STORE });
+    }
+    const amount = Math.round(Number(b?.amount) * 100) / 100;
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) return fail("Enter an amount between 1 and 100000.");
+    const note = String(b?.note ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 80);
+    const add = b?.op !== "remove";
+    const r = add ? await creditWallet(tenantId, username, amount) : await debitWallet(tenantId, username, amount);
+    if (!r.ok) return fail(!add && (r as any).reason === "insufficient" ? "The user does not have that much balance." : "Could not update the wallet.");
+    await logWalletTransaction({ tenantId, username, type: add ? "credit" : "debit", amount, balance_after: r.balance, description: `${add ? "Added" : "Removed"} by ${auth.user.username}${note ? `: ${note}` : ""} [bot]` });
+    return NextResponse.json({ success: true, balance: r.balance }, { headers: NO_STORE });
   }
 
   if (action === "connect") {
@@ -70,7 +95,7 @@ export async function POST(request: NextRequest) {
     if (cfg.token) await tgApi(cfg.token, "deleteWebhook", {});
     // delete = forget the token AND every bot setting
     const next = action === "delete"
-      ? { enabled: false, token: "", secret: "", botUsername: "", welcome: "", support: "", howto: "", website: true, features: { shop: true, orders: true, topup: true, reset: false, reseller: false } }
+      ? { enabled: false, token: "", secret: "", botUsername: "", welcome: "", support: "", howto: "", channel: "", fileChannel: "", labels: {}, website: true, features: { shop: true, orders: true, topup: true, reset: false, reseller: false } }
       : { ...cfg, token: "", secret: "", enabled: false, botUsername: "" };
     await saveBotConfig(tenantId, next);
     return NextResponse.json(await view(next, isOwner, tenantId, true), { headers: NO_STORE });
@@ -83,6 +108,9 @@ export async function POST(request: NextRequest) {
       welcome: String(b?.welcome ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 300),
       support: String(b?.support ?? "").trim().slice(0, 150),
       howto: String(b?.howto ?? "").trim().slice(0, 300),
+      channel: String(b?.channel ?? "").trim().slice(0, 200),
+      fileChannel: String(b?.fileChannel ?? "").trim().slice(0, 200),
+      labels: cleanLabels(b?.labels),
       website: b?.website !== false,
       features: {
         shop: f.shop !== false,
@@ -94,6 +122,8 @@ export async function POST(request: NextRequest) {
       },
     };
     if (next.support && !/^(https?:\/\/\S+|@?[A-Za-z][A-Za-z0-9_]{3,31})$/.test(next.support)) return fail("Support must be a link or a @username.");
+    const badLink = [next.channel, next.fileChannel].find((x) => x && !/^(https?:\/\/\S+|@?[A-Za-z][A-Za-z0-9_]{3,31})$/.test(x));
+    if (badLink) return fail("Channel must be a link or a @username.");
     if (next.howto && !/^https?:\/\/\S+$/i.test(next.howto)) return fail("How-to link must start with https://");
     if (b?.upgradePrice !== undefined && b?.upgradePrice !== "") {
       const sp = await saveStoreOptions(tenantId, { upgradePrice: b.upgradePrice });

@@ -12,6 +12,10 @@ export default function ShopBotManager() {
   const [welcome, setWelcome] = useState("");
   const [support, setSupport] = useState("");
   const [howto, setHowto] = useState("");
+  const [channel, setChannel] = useState("");
+  const [fileChannel, setFileChannel] = useState("");
+  const [labels, setLabels] = useState<Record<string, string>>({});
+  const [amt, setAmt] = useState("");
   const [website, setWebsite] = useState(true);
   const [price, setPrice] = useState("");
   const [f, setF] = useState({ shop: true, orders: true, topup: true, reset: false, reseller: false });
@@ -21,7 +25,7 @@ export default function ShopBotManager() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  function apply(j: any) { setV(j); setWelcome(j.welcome || ""); setSupport(j.support || ""); setHowto(j.howto || ""); setWebsite(j.website !== false); setF(j.features); setPrice(String(j.upgradePrice ?? "")); }
+  function apply(j: any) { setV(j); setWelcome(j.welcome || ""); setSupport(j.support || ""); setHowto(j.howto || ""); setChannel(j.channel || ""); setFileChannel(j.fileChannel || ""); setLabels(j.labels || {}); setWebsite(j.website !== false); setF(j.features); setPrice(String(j.upgradePrice ?? "")); }
   useEffect(() => { fetch("/api/admin/shop-bot", { cache: "no-store" }).then((r) => r.json()).then((j) => j.success && apply(j)).catch(() => {}); }, []);
 
   async function call(body: any, ok: string) {
@@ -36,6 +40,15 @@ export default function ShopBotManager() {
   async function loadUsers() {
     setUsers(null);
     try { const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "users" }) })).json(); setUsers(j.success ? j.users : []); } catch { setUsers([]); }
+  }
+  async function userOp(body: any, u: string) {
+    setBusy(true); setMsg(null);
+    try {
+      const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+      setMsg(j.success ? { ok: true, text: "Done." } : { ok: false, text: j.error || "Failed." });
+      if (j.success) { setAmt(""); await loadUsers(); setOpen(""); await showLedger(u); }
+    } catch { setMsg({ ok: false, text: "Network error." }); }
+    setBusy(false);
   }
   async function showLedger(u: string) {
     if (open === u) { setOpen(""); return; }
@@ -72,6 +85,16 @@ export default function ShopBotManager() {
         <textarea value={welcome} onChange={(e) => setWelcome(e.target.value)} maxLength={300} rows={3} placeholder="Welcome text on the first screen (optional)" className={field} />
         <input value={howto} onChange={(e) => setHowto(e.target.value)} placeholder="How to use link: YouTube or any https:// link (optional)" className={field} />
         <input value={support} onChange={(e) => setSupport(e.target.value)} placeholder="Support: @username or link (optional)" className={field} />
+        <input value={channel} onChange={(e) => setChannel(e.target.value)} placeholder="Main channel: @username or link (optional)" className={field} />
+        <input value={fileChannel} onChange={(e) => setFileChannel(e.target.value)} placeholder="File channel: @username or link (optional)" className={field} />
+        <details className="rounded-lg border border-slate-800 p-2">
+          <summary className="cursor-pointer text-sm text-slate-200">Button names (leave empty for the default)</summary>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {([["shop", "🛍 Store"], ["profile", "👤 Profile"], ["orders", "📦 My orders"], ["topup", "💳 Add balance"], ["reseller", "⭐ Become reseller"], ["support", "🆘 Support"], ["howto", "📘 How to use"], ["channel", "📢 Main channel"], ["files", "📁 File channel"], ["signin", "🔑 Sign in"], ["signout", "🚪 Sign out"], ["website", "🌐 Website"]] as [string, string][]).map(([k, d]) => (
+              <input key={k} value={labels[k] || ""} maxLength={24} onChange={(e) => setLabels({ ...labels, [k]: e.target.value })} placeholder={d} className={field} />
+            ))}
+          </div>
+        </details>
 
         <label className="flex items-start gap-2 text-sm text-slate-200 rounded-lg border border-slate-800 p-2">
           <input type="checkbox" className="mt-1" checked={website} onChange={(e) => setWebsite(e.target.checked)} />
@@ -91,7 +114,7 @@ export default function ShopBotManager() {
             <span className="text-xs text-slate-400">(same price as your website upgrade)</span>
           </div>
         )}
-        <button disabled={busy} onClick={() => call({ action: "save", welcome, support, howto, website, features: f, upgradePrice: f.reseller ? price : undefined }, "Saved.")} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Save bot control</button>
+        <button disabled={busy} onClick={() => call({ action: "save", welcome, support, howto, channel, fileChannel, labels, website, features: f, upgradePrice: f.reseller ? price : undefined }, "Saved.")} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Save bot control</button>
       </div>
 
       {(v.connected || v.botUsername) && (
@@ -110,11 +133,17 @@ export default function ShopBotManager() {
             {users.map((u) => (
               <div key={u.chat} className="py-1.5">
                 <button onClick={() => showLedger(u.username)} className="flex w-full items-center justify-between text-left">
-                  <span><b>{u.username}</b> <span className="text-slate-500">· chat {u.chat}</span></span>
+                  <span><b>{u.username}</b> <span className="text-slate-500">· {u.role}</span></span>
                   <span className="font-bold text-emerald-300">₹{u.balance}</span>
                 </button>
                 {open === u.username && (
                   <div className="mt-1 rounded-lg bg-slate-900 p-2">
+                    <div className="mb-2 flex flex-wrap items-center gap-2">
+                      <input value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="₹ amount" className={`${field} w-28`} />
+                      <button disabled={busy || !amt} onClick={() => userOp({ action: "wallet", op: "add", username: u.username, amount: amt }, u.username)} className="rounded bg-emerald-600 px-2 py-1 font-bold text-white disabled:opacity-40">Add</button>
+                      <button disabled={busy || !amt} onClick={() => userOp({ action: "wallet", op: "remove", username: u.username, amount: amt }, u.username)} className="rounded bg-red-600 px-2 py-1 font-bold text-white disabled:opacity-40">Remove</button>
+                      {(u.role === "user" || u.role === "reseller") && <button disabled={busy} onClick={() => userOp({ action: "role", username: u.username, role: u.role === "user" ? "reseller" : "user" }, u.username)} className="rounded bg-indigo-600 px-2 py-1 font-bold text-white">Make {u.role === "user" ? "reseller" : "customer"}</button>}
+                    </div>
                     {!ledger ? <Loader2 className="h-4 w-4 animate-spin text-slate-400" /> : ledger.length === 0 ? <div className="text-slate-400">No ledger entries.</div> : ledger.map((r, i) => (
                       <div key={i} className="flex justify-between gap-2 border-b border-slate-800 py-1 last:border-0">
                         <span className="min-w-0 truncate">{r.description || r.type}<span className="block text-[10px] text-slate-500">{r.created_at ? new Date(r.created_at).toLocaleString("en-IN") : ""}</span></span>

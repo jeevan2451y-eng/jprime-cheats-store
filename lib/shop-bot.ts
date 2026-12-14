@@ -20,7 +20,11 @@ import { upgradeToReseller } from "@/lib/upgrade-reseller";
 import { sarifConfigured, sarifReset, sarifResetApis } from "@/lib/sarif";
 
 export type BotFeatures = { shop: boolean; orders: boolean; topup: boolean; reset: boolean; reseller: boolean };
-export type BotConfig = { enabled: boolean; token: string; secret: string; botUsername: string; welcome: string; support: string; howto: string; website: boolean; features: BotFeatures };
+export type BotConfig = { enabled: boolean; token: string; secret: string; botUsername: string; welcome: string; support: string; howto: string; channel: string; fileChannel: string; labels: Record<string, string>; website: boolean; features: BotFeatures };
+export const LABEL_KEYS = ["shop", "topup", "profile", "orders", "reseller", "support", "howto", "signin", "signout", "website", "channel", "files"] as const;
+export const cleanLabels = (v: any): Record<string, string> => { const o: Record<string, string> = {}; for (const k of LABEL_KEYS) { const t = String(v?.[k] ?? "").replace(/[\u0000-\u001f<>&]/g, "").trim().slice(0, 24); if (t) o[k] = t; } return o; };
+const lbl = (c: BotConfig, k: string, d: string) => c.labels[k] || d;
+const linkOf = (v: string) => (/^https?:\/\//i.test(v) ? v : v ? `https://t.me/${v.replace(/^@/, "")}` : "");
 export const DEFAULT_FEATURES: BotFeatures = { shop: true, orders: true, topup: true, reset: false, reseller: false };
 
 const KEY = "shop_bot";
@@ -35,6 +39,9 @@ export async function loadBotConfig(tenantId: string): Promise<BotConfig> {
     welcome: typeof v.welcome === "string" ? v.welcome.slice(0, 400) : "",
     support: typeof v.support === "string" ? v.support.slice(0, 200) : "",
     howto: typeof v.howto === "string" ? v.howto.slice(0, 300) : "",
+    channel: typeof v.channel === "string" ? v.channel.slice(0, 200) : "",
+    fileChannel: typeof v.fileChannel === "string" ? v.fileChannel.slice(0, 200) : "",
+    labels: cleanLabels(v.labels),
     website: v.website !== false,
     features: { ...DEFAULT_FEATURES, ...(v.features && typeof v.features === "object" ? { shop: v.features.shop !== false, orders: v.features.orders !== false, topup: v.features.topup !== false, reset: v.features.reset === true, reseller: v.features.reseller === true } : {}) },
   };
@@ -135,26 +142,65 @@ async function home(ctx: Ctx) {
   } else head += `\nSign in with your store account to buy.\n`;
   if (cfg.welcome) head += `\n${esc(cfg.welcome)}\n`;
   const r1: Btn[] = [];
-  if (cfg.features.shop) r1.push(cb("🛍 Store", "s"));
-  if (cfg.features.orders && user) r1.push(cb("📦 My orders", "o"));
+  if (cfg.features.shop) r1.push(cb(lbl(cfg, "shop", "🛍 Store"), "s"));
+  if (user) r1.push(cb(lbl(cfg, "profile", "👤 Profile"), "pf"));
   if (r1.length) rows.push(r1);
+  if (cfg.features.orders && user) rows.push([cb(lbl(cfg, "orders", "📦 My orders"), "o")]);
   const r2: Btn[] = [];
-  if (cfg.features.topup && user && (await topupReady(tenant))) r2.push(cb("💳 Add balance", "t"));
+  if (cfg.features.topup && user && (await topupReady(tenant))) r2.push(cb(lbl(cfg, "topup", "💳 Add balance"), "t"));
   if (cfg.features.reset && user && tenant.id === OWNER_TENANT_ID && sarifConfigured()) r2.push(cb("🔐 Reset key", "r"));
   if (r2.length) rows.push(r2);
   if (cfg.features.reseller && user && user.role === "user") {
     const o = await getStoreOptions(tenant.id);
-    if (o.upgradePrice >= 1) rows.push([cb(`⭐ Become reseller · ${money(o.upgradePrice)}`, "rs")]);
+    if (o.upgradePrice >= 1) rows.push([cb(`${lbl(cfg, "reseller", "⭐ Become reseller")} · ${money(o.upgradePrice)}`, "rs")]);
   }
   const r3: Btn[] = [];
-  if (cfg.howto && /^https?:\/\//i.test(cfg.howto)) r3.push({ text: "📘 How to use", url: cfg.howto });
-  if (cfg.support) r3.push({ text: "🆘 Support", url: /^https?:\/\//i.test(cfg.support) ? cfg.support : `https://t.me/${cfg.support.replace(/^@/, "")}` });
+  if (cfg.howto && /^https?:\/\//i.test(cfg.howto)) r3.push({ text: lbl(cfg, "howto", "📘 How to use"), url: cfg.howto });
+  if (cfg.support) r3.push({ text: lbl(cfg, "support", "🆘 Support"), url: linkOf(cfg.support) });
   if (r3.length) rows.push(r3);
+  if (cfg.channel) rows.push([{ text: lbl(cfg, "channel", "📢 Main channel"), url: linkOf(cfg.channel) }]);
+  if (cfg.fileChannel) rows.push([{ text: lbl(cfg, "files", "📁 File channel"), url: linkOf(cfg.fileChannel) }]);
   const r4: Btn[] = [];
-  if (cfg.website) r4.push(user ? cb("🚪 Sign out", "out") : cb("🔑 Sign in", "in"));
-  if (cfg.website && ctx.site) r4.push({ text: "🌐 Website", url: ctx.site });
+  if (cfg.website) r4.push(user ? cb(lbl(cfg, "signout", "🚪 Sign out"), "out") : cb(lbl(cfg, "signin", "🔑 Sign in"), "in"));
+  if (cfg.website && ctx.site) r4.push({ text: lbl(cfg, "website", "🌐 Website"), url: ctx.site });
   if (r4.length) rows.push(r4);
   await say(ctx, head, rows);
+}
+
+/** Profile card: account, tier, wallet, orders and total spent. */
+async function profile(ctx: Ctx) {
+  if (!ctx.user) return signInPrompt(ctx);
+  const { tenant, user, cfg } = ctx;
+  const [bal, hist, u] = await Promise.all([
+    getBalance(tenant.id, user.username),
+    tdb(tenant.id).from("purchase_history").select("price_paid, purchased_at").eq("username", user.username).order("purchased_at", { ascending: false }).limit(1000),
+    tdb(tenant.id).from("users").select("created_at").eq("username", user.username).maybeSingle(),
+  ]);
+  const rows = ((hist.data as any[]) ?? []);
+  const spent = rows.reduce((a, r) => a + (Number(r.price_paid) || 0), 0);
+  const since = String((u.data as any)?.created_at ?? "").slice(0, 10);
+  const last = rows[0]?.purchased_at ? String(rows[0].purchased_at).slice(0, 10) : "-";
+  const reseller = isResellerRole(user.role);
+  const text =
+    `╭─ <b>YOUR PROFILE</b>\n` +
+    `│\n` +
+    `│ 👤 <b>${esc(user.username)}</b>\n` +
+    `│ 🏷 ${reseller ? "⭐ Reseller" : "Customer"}\n` +
+    `│\n` +
+    `│ 💰 Wallet     <b>${money(bal ?? 0)}</b>\n` +
+    `│ 🧾 Orders     <b>${rows.length}</b>\n` +
+    `│ 💸 Spent      <b>${money(spent)}</b>\n` +
+    `│ 🕒 Last order <b>${esc(last)}</b>\n` +
+    (since ? `│ 📅 Member since <b>${esc(since)}</b>\n` : "") +
+    `╰──────────────`;
+  const rws: Btn[][] = [];
+  const a: Btn[] = [];
+  if (cfg.features.topup && (await topupReady(tenant))) a.push(cb("💳 Add balance", "t"));
+  if (cfg.features.orders) a.push(cb("📦 My orders", "o"));
+  if (a.length) rws.push(a);
+  if (cfg.features.reseller && !reseller && user.role === "user") rws.push([cb("⭐ Become reseller", "rs")]);
+  rws.push([cb("‹ Menu", "h")]);
+  await say(ctx, text, rws);
 }
 
 async function categories(ctx: Ctx) {
@@ -442,6 +488,7 @@ export async function handleBotUpdate(tenant: Tenant, cfg: BotConfig, update: an
       case "tc": if (!cfg.features.topup || !user) return home(ctx); await setState(tenant.id, chatId, { step: "amt" }); return say(ctx, "Send the amount in rupees (₹1 to ₹50000).", [[cb("✖ Cancel", "h")]]);
       case "tv": return cfg.features.topup ? topupVerify(ctx) : home(ctx);
       case "tx": await setState(tenant.id, chatId, {}); return home(ctx);
+      case "pf": return profile(ctx);
       case "rs": return resellerOffer(ctx);
       case "ru": return resellerDo(ctx);
       case "rk": {
