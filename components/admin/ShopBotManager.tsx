@@ -17,6 +17,12 @@ export default function ShopBotManager() {
   const [labels, setLabels] = useState<Record<string, string>>({});
   const [amt, setAmt] = useState("");
   const [website, setWebsite] = useState(true);
+  const [maint, setMaint] = useState(false);
+  const [askPhone, setAskPhone] = useState(true);
+  const [ann, setAnn] = useState({ text: "", image: "", video: "", btnText: "", btnUrl: "" });
+  const [groups, setGroups] = useState<any[] | null>(null);
+  const [hid, setHid] = useState<Set<string>>(new Set());
+  const [emo, setEmo] = useState<Record<string, string>>({});
   const [price, setPrice] = useState("");
   const [f, setF] = useState({ shop: true, orders: true, topup: true, reset: false, reseller: false });
   const [users, setUsers] = useState<any[] | null>(null);
@@ -25,7 +31,7 @@ export default function ShopBotManager() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  function apply(j: any) { setV(j); setWelcome(j.welcome || ""); setSupport(j.support || ""); setHowto(j.howto || ""); setChannel(j.channel || ""); setFileChannel(j.fileChannel || ""); setLabels(j.labels || {}); setWebsite(j.website !== false); setF(j.features); setPrice(String(j.upgradePrice ?? "")); }
+  function apply(j: any) { setV(j); setWelcome(j.welcome || ""); setSupport(j.support || ""); setHowto(j.howto || ""); setChannel(j.channel || ""); setFileChannel(j.fileChannel || ""); setLabels(j.labels || {}); setWebsite(j.website !== false); setMaint(j.maintenance === true); setAskPhone(j.askPhone !== false); setF(j.features); setPrice(String(j.upgradePrice ?? "")); }
   useEffect(() => { fetch("/api/admin/shop-bot", { cache: "no-store" }).then((r) => r.json()).then((j) => j.success && apply(j)).catch(() => {}); }, []);
 
   async function call(body: any, ok: string) {
@@ -40,6 +46,32 @@ export default function ShopBotManager() {
   async function loadUsers() {
     setUsers(null);
     try { const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "users" }) })).json(); setUsers(j.success ? j.users : []); } catch { setUsers([]); }
+  }
+  async function loadGroups() {
+    setGroups(null);
+    try {
+      const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "products" }) })).json();
+      const g = j.success ? j.groups : [];
+      setGroups(g); setHid(new Set(g.flatMap((x: any) => x.products.filter((p: any) => p.hidden).map((p: any) => p.name))));
+      setEmo(Object.fromEntries(g.flatMap((x: any) => x.products.filter((p: any) => p.emoji).map((p: any) => [p.name, p.emoji]))));
+    } catch { setGroups([]); }
+  }
+  async function saveProducts() {
+    setBusy(true); setMsg(null);
+    try {
+      const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "products_save", hidden: [...hid], emoji: emo }) })).json();
+      setMsg(j.success ? { ok: true, text: "Bot products saved." } : { ok: false, text: j.error || "Failed." });
+    } catch { setMsg({ ok: false, text: "Network error." }); }
+    setBusy(false);
+  }
+  async function sendAnn() {
+    if (!confirm("Send this announcement to everyone who started your bot?")) return;
+    setBusy(true); setMsg(null);
+    try {
+      const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "announce", ...ann }) })).json();
+      setMsg(j.success ? { ok: true, text: `Sent to ${j.sent} of ${j.total} users${j.failed ? ` (${j.failed} could not receive, e.g. they blocked the bot)` : ""}.` } : { ok: false, text: j.error || "Failed." });
+    } catch { setMsg({ ok: false, text: "Network error." }); }
+    setBusy(false);
   }
   async function userOp(body: any, u: string) {
     setBusy(true); setMsg(null);
@@ -101,6 +133,12 @@ export default function ShopBotManager() {
           <span><b>Connect with website</b><br /><span className="text-xs text-slate-400">ON: customers sign in with their website account and the Website button shows. OFF: bot only. No sign in, no website link; every customer gets an account automatically from Telegram.</span></span>
         </label>
 
+        <label className="flex items-start gap-2 text-sm text-slate-200 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2">
+          <input type="checkbox" className="mt-1" checked={maint} onChange={(e) => setMaint(e.target.checked)} />
+          <span><b>Bot maintenance</b><br /><span className="text-xs text-slate-400">ON: every customer sees "Bot under maintenance, please wait" with your support username. Your website is not affected.</span></span>
+        </label>
+        <label className="flex items-center gap-2 text-sm text-slate-200"><input type="checkbox" checked={askPhone} onChange={(e) => setAskPhone(e.target.checked)} />Ask new customers to share their mobile number (they can skip)</label>
+
         <div className="space-y-1">
           <Check k="shop" label="Store (browse and buy)" />
           <Check k="orders" label="Purchase history (past keys)" />
@@ -114,13 +152,48 @@ export default function ShopBotManager() {
             <span className="text-xs text-slate-400">(same price as your website upgrade)</span>
           </div>
         )}
-        <button disabled={busy} onClick={() => call({ action: "save", welcome, support, howto, channel, fileChannel, labels, website, features: f, upgradePrice: f.reseller ? price : undefined }, "Saved.")} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Save bot control</button>
+        <button disabled={busy} onClick={() => call({ action: "save", welcome, support, howto, channel, fileChannel, labels, maintenance: maint, askPhone, website, features: f, upgradePrice: f.reseller ? price : undefined }, "Saved.")} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Save bot control</button>
       </div>
 
       {(v.connected || v.botUsername) && (
         <button disabled={busy} onClick={() => confirm("Delete this bot? It stops working and all bot settings are removed.") && call({ action: "delete" }, "Bot deleted.")} className="rounded-lg border border-red-500/40 px-4 py-2 text-sm font-bold text-red-300">Delete bot</button>
       )}
       {msg && <div className={`rounded-lg border px-3 py-2 text-xs ${msg.ok ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-red-500/30 bg-red-500/10 text-red-300"}`}>{msg.text}</div>}
+
+      <div className="space-y-2 rounded-xl border border-slate-800 p-3">
+        <div className="text-sm font-bold text-white">Announcement</div>
+        <p className="text-xs text-slate-400">Send a message to everyone who started your bot. Add an image or video link (https) and a button if you like.</p>
+        <textarea value={ann.text} onChange={(e) => setAnn({ ...ann, text: e.target.value })} rows={4} maxLength={3500} placeholder="Your message" className={field} />
+        <input value={ann.image} onChange={(e) => setAnn({ ...ann, image: e.target.value })} placeholder="Image link (https://...jpg or png) optional" className={field} />
+        <input value={ann.video} onChange={(e) => setAnn({ ...ann, video: e.target.value })} placeholder="Video link (https://...mp4) optional, used instead of the image" className={field} />
+        <div className="grid grid-cols-2 gap-2">
+          <input value={ann.btnText} onChange={(e) => setAnn({ ...ann, btnText: e.target.value })} maxLength={40} placeholder="Button name (optional)" className={field} />
+          <input value={ann.btnUrl} onChange={(e) => setAnn({ ...ann, btnUrl: e.target.value })} placeholder="Button link https://..." className={field} />
+        </div>
+        <button disabled={busy || !v.connected || (!ann.text.trim() && !ann.image.trim() && !ann.video.trim())} onClick={sendAnn} className="rounded-lg bg-pink-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">{busy ? "…" : "Send to all bot users"}</button>
+      </div>
+
+      <div className="space-y-2 rounded-xl border border-slate-800 p-3">
+        <div className="flex items-center justify-between">
+          <div className="text-sm font-bold text-white">Bot products</div>
+          <button onClick={loadGroups} className="text-xs text-sky-300 underline">{groups ? "Refresh" : "Load products"}</button>
+        </div>
+        <p className="text-xs text-slate-400">Hide a product from the bot only (your website keeps it). Emoji box: paste an emoji, or a Telegram custom emoji ID (numbers) to show it in front of the product button.</p>
+        {groups && groups.length === 0 && <div className="text-xs text-slate-400">No products found.</div>}
+        {groups && groups.map((g) => (
+          <div key={g.category} className="space-y-1">
+            <div className="mt-2 text-xs font-bold uppercase tracking-wide text-indigo-300">{g.label} ({g.products.length})</div>
+            {g.products.map((p: any) => (
+              <div key={p.name} className="flex items-center gap-2 text-xs text-slate-200">
+                <input value={emo[p.name] || ""} onChange={(e) => setEmo({ ...emo, [p.name]: e.target.value })} placeholder="emoji / ID" className={`${field} w-28 shrink-0`} />
+                <span className={`min-w-0 flex-1 truncate ${hid.has(p.name) ? "text-slate-500 line-through" : ""}`}>{p.status === "MAINTENANCE" ? "🔴 " : ""}{p.name}</span>
+                <label className="flex shrink-0 items-center gap-1"><input type="checkbox" checked={hid.has(p.name)} onChange={(e) => { const n = new Set(hid); e.target.checked ? n.add(p.name) : n.delete(p.name); setHid(n); }} />Hide</label>
+              </div>
+            ))}
+          </div>
+        ))}
+        {groups && groups.length > 0 && <button disabled={busy} onClick={saveProducts} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Save bot products</button>}
+      </div>
 
       <div className="space-y-2 rounded-xl border border-slate-800 p-3">
         <div className="flex items-center justify-between">
@@ -133,7 +206,7 @@ export default function ShopBotManager() {
             {users.map((u) => (
               <div key={u.chat} className="py-1.5">
                 <button onClick={() => showLedger(u.username)} className="flex w-full items-center justify-between text-left">
-                  <span><b>{u.username}</b> <span className="text-slate-500">· {u.role}{u.tg ? ` · @${u.tg}` : ""}</span></span>
+                  <span><b>{u.username}</b> <span className="text-slate-500">· {u.role}{u.tg ? ` · @${u.tg}` : ""}{u.phone ? ` · ${u.phone}` : ""}</span></span>
                   <span className="font-bold text-emerald-300">₹{u.balance}</span>
                 </button>
                 {open === u.username && (

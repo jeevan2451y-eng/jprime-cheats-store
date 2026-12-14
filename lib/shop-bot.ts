@@ -20,7 +20,7 @@ import { upgradeToReseller } from "@/lib/upgrade-reseller";
 import { sarifConfigured, sarifReset, sarifResetApis } from "@/lib/sarif";
 
 export type BotFeatures = { shop: boolean; orders: boolean; topup: boolean; reset: boolean; reseller: boolean };
-export type BotConfig = { enabled: boolean; token: string; secret: string; botUsername: string; welcome: string; support: string; howto: string; channel: string; fileChannel: string; labels: Record<string, string>; website: boolean; features: BotFeatures };
+export type BotConfig = { enabled: boolean; token: string; secret: string; botUsername: string; welcome: string; support: string; howto: string; channel: string; fileChannel: string; labels: Record<string, string>; maintenance: boolean; askPhone: boolean; website: boolean; features: BotFeatures };
 export const LABEL_KEYS = ["shop", "topup", "profile", "orders", "reseller", "support", "howto", "signin", "signout", "website", "channel", "files"] as const;
 export const cleanLabels = (v: any): Record<string, string> => { const o: Record<string, string> = {}; for (const k of LABEL_KEYS) { const t = String(v?.[k] ?? "").replace(/[\u0000-\u001f<>&]/g, "").trim().slice(0, 24); if (t) o[k] = t; } return o; };
 const lbl = (c: BotConfig, k: string, d: string) => c.labels[k] || d;
@@ -42,6 +42,8 @@ export async function loadBotConfig(tenantId: string): Promise<BotConfig> {
     channel: typeof v.channel === "string" ? v.channel.slice(0, 200) : "",
     fileChannel: typeof v.fileChannel === "string" ? v.fileChannel.slice(0, 200) : "",
     labels: cleanLabels(v.labels),
+    maintenance: v.maintenance === true,
+    askPhone: v.askPhone !== false,
     website: v.website !== false,
     features: { ...DEFAULT_FEATURES, ...(v.features && typeof v.features === "object" ? { shop: v.features.shop !== false, orders: v.features.orders !== false, topup: v.features.topup !== false, reset: v.features.reset === true, reseller: v.features.reseller === true } : {}) },
   };
@@ -96,6 +98,9 @@ const PH: Record<string, string[]> = {
   "Member since": ["உறுப்பினர் ஆன நாள்", "सदस्य बने", "సభ్యులైన తేదీ", "सदस्य मिति"],
   "Telegram": ["டெலிகிராம்", "टेलीग्राम", "టెలిగ్రామ్", "टेलिग्राम"],
   "Nothing is on sale right now.": ["இப்போது விற்பனைக்கு எதுவும் இல்லை.", "अभी कुछ भी बिक्री पर नहीं है।", "ప్రస్తుతం అమ్మకానికి ఏమీ లేదు.", "अहिले बिक्रीमा केही छैन।"],
+  "🛠 Bot under maintenance": ["🛠 பாட் பராமரிப்பில் உள்ளது", "🛠 बॉट मेंटेनेंस में है", "🛠 బాట్ మెయింటెనెన్స్‌లో ఉంది", "🛠 बट मर्मतमा छ"],
+  "We are improving the store. Please wait a little and try again soon.": ["கடையை மேம்படுத்துகிறோம். சிறிது நேரம் காத்திருந்து மீண்டும் முயற்சிக்கவும்.", "हम स्टोर को बेहतर बना रहे हैं। कृपया थोड़ा इंतज़ार करें और फिर कोशिश करें।", "మేము స్టోర్‌ను మెరుగుపరుస్తున్నాము. దయచేసి కొంచెం వేచి ఉండి మళ్లీ ప్రయత్నించండి.", "हामी स्टोर सुधार गर्दैछौं। कृपया केही पर्खनुहोस् र फेरि प्रयास गर्नुहोस्।"],
+  "Need help? Contact support:": ["உதவி தேவையா? ஆதரவைத் தொடர்பு கொள்ளவும்:", "मदद चाहिए? सपोर्ट से संपर्क करें:", "సహాయం కావాలా? సపోర్ట్‌ను సంప్రదించండి:", "सहयोग चाहिन्छ? सपोर्टलाई सम्पर्क गर्नुहोस्:"],
   "Under maintenance": ["பராமரிப்பில் உள்ளது", "मेंटेनेंस में है", "మెయింటెనెన్స్‌లో ఉంది", "मर्मतमा छ"],
 };
 export const DEFAULT_WELCOME = "✨ Welcome! You are in the right place.\n\n🔑 Genuine keys, delivered in seconds\n💳 Quick wallet top-up\n🛡 Safe, trusted and always updated\n💬 Friendly support when you need it\n\nTap a button below to begin 👇";
@@ -105,7 +110,7 @@ const WELCOME_TR: Record<string, string> = {
   te: "✨ స్వాగతం! మీరు సరైన చోటికి వచ్చారు.\n\n🔑 నిజమైన కీలు, సెకన్లలో డెలివరీ\n💳 వేగంగా వాలెట్ టాప్-అప్\n🛡 సురక్షితం, నమ్మకమైనది\n💬 అవసరమైనప్పుడు స్నేహపూర్వక సపోర్ట్\n\nప్రారంభించడానికి కింది బటన్ నొక్కండి 👇",
   ne: "✨ स्वागत छ! तपाईं सही ठाउँमा हुनुहुन्छ।\n\n🔑 असली की, केही सेकेन्डमा डेलिभरी\n💳 छिटो वालेट टप-अप\n🛡 सुरक्षित, भरपर्दो र सधैं अपडेट\n💬 आवश्यक परेमा मैत्रीपूर्ण सहयोग\n\nसुरु गर्न तलको बटन थिच्नुहोस् 👇",
 };
-const HEAD = ["Pick a section", "Choose a product", "Pick a plan", "Confirm order", "Order complete ✅", "My orders", "Add balance", "Choose an amount", "Become a reseller", "Choose your language", "Nothing is on sale right now.", "Under maintenance", "Not enough balance."];
+const HEAD = ["🛠 Bot under maintenance", "We are improving the store. Please wait a little and try again soon.", "Need help? Contact support:", "Pick a section", "Choose a product", "Pick a plan", "Confirm order", "Order complete ✅", "My orders", "Add balance", "Choose an amount", "Become a reseller", "Choose your language", "Nothing is on sale right now.", "Under maintenance", "Not enough balance."];
 const tx = (lang: Lang, en: string) => (lang === "en" ? en : PH[en]?.[LI[lang]] ?? en);
 /** Translate known phrases inside a message (whole phrases only). */
 function trText(lang: Lang, text: string) {
@@ -135,7 +140,7 @@ export async function tgApi(token: string, method: string, payload: Record<strin
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const money = (n: number) => `₹${Number.isInteger(n) ? n : n.toFixed(2)}`;
 const tag = (name: string, duration: string) => createHash("sha1").update(`${name}|${duration}`).digest("hex").slice(0, 4);
-type Btn = { text: string; callback_data?: string; url?: string };
+type Btn = { text: string; callback_data?: string; url?: string; icon_custom_emoji_id?: string };
 const cb = (text: string, data: string): Btn => ({ text, callback_data: data });
 
 type Linked = { id: string; username: string; role: string; mobile: string; tg: string } | null;
@@ -145,11 +150,20 @@ async function say(ctx: Ctx, textIn: string, rowsIn: Btn[][] = []) {
   const text = trText(ctx.lang, textIn);
   const rows = ctx.lang === "en" ? rowsIn : rowsIn.map((r) => r.map((b) => ({ ...b, text: tx(ctx.lang, b.text) })));
   const reply_markup = { inline_keyboard: rows };
-  if (ctx.msgId) {
-    const r = await tgApi(ctx.cfg.token, "editMessageText", { chat_id: ctx.chatId, message_id: ctx.msgId, text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup });
-    if (r.ok || /not modified/i.test(r.error ?? "")) return;
-  }
-  await tgApi(ctx.cfg.token, "sendMessage", { chat_id: ctx.chatId, text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup });
+  const plain = { inline_keyboard: rows.map((r) => r.map(({ icon_custom_emoji_id, ...b }) => b)) };
+  const hasIcons = rows.some((r) => r.some((b) => b.icon_custom_emoji_id));
+  // custom emoji icons need a Premium bot owner: if Telegram refuses them, show the same menu without icons
+  const attempt = async (rm: unknown) => {
+    if (ctx.msgId) {
+      const r = await tgApi(ctx.cfg.token, "editMessageText", { chat_id: ctx.chatId, message_id: ctx.msgId, text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: rm });
+      if (r.ok || /not modified/i.test(r.error ?? "")) return { ok: true as const };
+      if (hasIcons && rm === reply_markup && /emoji|icon|button/i.test(r.error ?? "")) return { ok: false as const, retry: true };
+    }
+    const r2 = await tgApi(ctx.cfg.token, "sendMessage", { chat_id: ctx.chatId, text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: rm });
+    return r2.ok ? { ok: true as const } : { ok: false as const, retry: hasIcons && rm === reply_markup };
+  };
+  const first = await attempt(reply_markup);
+  if (!first.ok && first.retry) await attempt(plain);
 }
 
 /* ---------------- account link + one-step memory ---------------- */
@@ -172,10 +186,21 @@ const setState = (tenantId: string, chatId: number, s: State) => writeSetting(te
 
 /* ---------------- catalogue ---------------- */
 type ShopTier = { duration: string; price: number; reseller: number | null };
-type ShopProduct = { name: string; category: string; status: string; tiers: ShopTier[] };
+type ShopProduct = { name: string; category: string; status: string; tiers: ShopTier[]; emoji: string; hidden: boolean };
+export type ProductPrefs = { hidden: string[]; emoji: Record<string, string> };
+export async function loadProductPrefs(tenantId: string): Promise<ProductPrefs> {
+  const r = await readSetting(tenantId, "shop_bot_products");
+  const v: any = r.data?.value ?? {};
+  const emoji: Record<string, string> = {};
+  if (v.emoji && typeof v.emoji === "object") for (const [k, e] of Object.entries(v.emoji)) { const t = String(e ?? "").trim().slice(0, 40); if (t) emoji[String(k).slice(0, 200)] = t; }
+  return { hidden: Array.isArray(v.hidden) ? v.hidden.map((x: any) => String(x).slice(0, 200)).slice(0, 1000) : [], emoji };
+}
+export async function saveProductPrefs(tenantId: string, p: ProductPrefs) { return writeSetting(tenantId, "shop_bot_products", p); }
 const num = (v: unknown) => { const n = parseFloat(String(v ?? "").replace(/[^\d.]/g, "")); return Number.isFinite(n) ? n : 0; };
 
-async function loadShop(tenantId: string): Promise<{ cats: string[]; byCat: Record<string, ShopProduct[]> }> {
+async function loadShop(tenantId: string, includeHidden = false): Promise<{ cats: string[]; byCat: Record<string, ShopProduct[]> }> {
+  const prefs = await loadProductPrefs(tenantId);
+  const hiddenSet = new Set(prefs.hidden);
   const [cat, ov] = await Promise.all([
     tdb(tenantId).from("products_catalog").select("name, data").order("id", { ascending: true }),
     tdb(tenantId).from("product_prices").select("product_name, duration, price_inr, reseller_price"),
@@ -195,7 +220,8 @@ async function loadShop(tenantId: string): Promise<{ cats: string[]; byCat: Reco
       return { duration: String(t.duration).trim(), price: o && Number.isFinite(o.p) && o.p > 0 ? o.p : num(t.priceINR), reseller: o?.r ?? (t.resellerPrice ? num(t.resellerPrice) : null) };
     }).filter((t: ShopTier) => t.price > 0);
     if (!tiers.length) continue;
-    list.push({ name: String(row.name), category: String(d.category || "others"), status: maint.has(String(row.name)) || String(d.status || "").toUpperCase() === "MAINTENANCE" ? "MAINTENANCE" : "ONLINE", tiers });
+    if (!includeHidden && hiddenSet.has(String(row.name))) continue;
+    list.push({ emoji: prefs.emoji[String(row.name)] ?? "", hidden: hiddenSet.has(String(row.name)), name: String(row.name), category: String(d.category || "others"), status: maint.has(String(row.name)) || String(d.status || "").toUpperCase() === "MAINTENANCE" ? "MAINTENANCE" : "ONLINE", tiers });
   }
   const cats = categoriesFor(list.map((p) => p.category)).filter((c) => list.some((p) => p.category === c));
   const byCat: Record<string, ShopProduct[]> = {};
@@ -286,6 +312,12 @@ async function languageMenu(ctx: Ctx) {
   await say(ctx, "▍<b>🈯 Choose your language</b>", rows);
 }
 
+/** Admin view: every product grouped by section, with its bot emoji and hidden flag. */
+export async function listBotProducts(tenantId: string) {
+  const shop = await loadShop(tenantId, true);
+  return shop.cats.map((c) => ({ category: c, label: categoryLabel(c), products: shop.byCat[c].map((p) => ({ name: p.name, status: p.status, emoji: p.emoji, hidden: p.hidden })) }));
+}
+
 async function categories(ctx: Ctx) {
   const shop = await loadShop(ctx.tenant.id);
   if (!shop.cats.length) return say(ctx, "Nothing is on sale right now.", [[cb("‹ Back", "h")]]);
@@ -300,7 +332,13 @@ async function productList(ctx: Ctx, ci: number, _page = 0) {
   const cat = shop.cats[ci];
   if (!cat) return categories(ctx);
   const items = shop.byCat[cat].slice(0, 90);
-  const rows: Btn[][] = items.map((p, k) => [cb(`${p.status === "MAINTENANCE" ? "🔴 " : ""}${p.name}`.slice(0, 60), `p:${ci}:${k}`)]);
+  const rows: Btn[][] = items.map((p, k) => {
+    const custom = /^\d{8,25}$/.test(p.emoji);
+    const pre = p.status === "MAINTENANCE" ? "🔴 " : !custom && p.emoji ? `${p.emoji} ` : "";
+    const b: Btn = cb(`${pre}${p.name}`.slice(0, 60), `p:${ci}:${k}`);
+    if (custom && p.status !== "MAINTENANCE") b.icon_custom_emoji_id = p.emoji;
+    return [b];
+  });
   rows.push([cb("‹ Sections", "s")]);
   await say(ctx, `▍<b>${esc(categoryLabel(cat))}</b>\nChoose a product`, rows);
 }
@@ -543,6 +581,53 @@ async function ensureBotAccount(tenantId: string, chatId: number, tg: string): P
   return { id: String(d.id), username, role: normalizeRole(d.role), mobile: String(d.mobile_number ?? ""), tg };
 }
 
+/* ---------------- maintenance, phone, announcements ---------------- */
+async function maintenanceScreen(ctx: Ctx) {
+  const sup = ctx.cfg.support || (ctx.tenant.telegramUsername ? `@${ctx.tenant.telegramUsername.replace(/^@/, "")}` : "");
+  const name = sup && !/^https?:\/\//i.test(sup) ? `\n<b>${esc(sup.startsWith("@") ? sup : "@" + sup)}</b>` : "";
+  const rows: Btn[][] = [];
+  if (sup) rows.push([{ text: "🆘 Support", url: linkOf(sup) }]);
+  await say({ ...ctx, msgId: null }, `▍<b>🛠 Bot under maintenance</b>\n\nWe are improving the store. Please wait a little and try again soon.\n${sup ? `\nNeed help? Contact support:${name}` : ""}`, rows);
+}
+
+const PHONE_KEY = (chat: number) => `shopbot_phone:${chat}`;
+async function askPhone(ctx: Ctx) {
+  await tgApi(ctx.cfg.token, "sendMessage", {
+    chat_id: ctx.chatId, parse_mode: "HTML",
+    text: `▍<b>${esc(ctx.tenant.brandName || "Store")}</b>\n\n📱 Please share your mobile number so support can reach you if you need help.\n\nTap <b>Share my number</b> below. It stays private with the store.`,
+    reply_markup: { keyboard: [[{ text: "📱 Share my number", request_contact: true }], [{ text: "⏭ Skip" }]], resize_keyboard: true, one_time_keyboard: true },
+  });
+}
+
+export type Announcement = { text: string; image: string; video: string; btnText: string; btnUrl: string };
+/** Sends one announcement to everyone who ever started this store's bot. Returns counts. */
+export async function broadcastAnnouncement(tenantId: string, cfg: BotConfig, a: Announcement): Promise<{ sent: number; failed: number; total: number }> {
+  const { listSettingsByPrefix } = await import("@/lib/tenant-db");
+  const ids = new Set<number>();
+  for (const [c] of await listSettingsByPrefix(tenantId, "shopbot_seen:", 1500)) { const n = Number(c); if (Number.isFinite(n)) ids.add(n); }
+  for (const [c, v] of await listSettingsByPrefix(tenantId, "shopbot_chat:", 1500)) { const n = Number(c); if (Number.isFinite(n) && v?.username) ids.add(n); }
+  const list = [...ids];
+  const markup = a.btnText && a.btnUrl ? { inline_keyboard: [[{ text: a.btnText.slice(0, 40), url: a.btnUrl }]] } : undefined;
+  const body = esc(a.text);
+  let sent = 0, failed = 0;
+  const one = async (chat: number) => {
+    let r;
+    if (a.video) r = await tgApi(cfg.token, "sendVideo", { chat_id: chat, video: a.video, caption: body.slice(0, 1000), parse_mode: "HTML", reply_markup: markup });
+    else if (a.image) r = await tgApi(cfg.token, "sendPhoto", { chat_id: chat, photo: a.image, caption: body.slice(0, 1000), parse_mode: "HTML", reply_markup: markup });
+    else r = await tgApi(cfg.token, "sendMessage", { chat_id: chat, text: body, parse_mode: "HTML", disable_web_page_preview: false, reply_markup: markup });
+    if (r.ok && (a.video || a.image) && body.length > 1000) await tgApi(cfg.token, "sendMessage", { chat_id: chat, text: body, parse_mode: "HTML" });
+    return r.ok;
+  };
+  const started = Date.now();
+  for (let i = 0; i < list.length; i += 20) {
+    if (Date.now() - started > 48_000) { failed += list.length - i; break; } // stay inside the 60s limit
+    const res = await Promise.all(list.slice(i, i + 20).map((c) => one(c).catch(() => false)));
+    for (const ok of res) ok ? sent++ : failed++;
+    await new Promise((r) => setTimeout(r, 700)); // Telegram allows about 30 messages a second
+  }
+  return { sent, failed, total: list.length };
+}
+
 /* ---------------- entry point ---------------- */
 export async function handleBotUpdate(tenant: Tenant, cfg: BotConfig, update: any) {
   const m = update?.message, q = update?.callback_query;
@@ -557,6 +642,34 @@ export async function handleBotUpdate(tenant: Tenant, cfg: BotConfig, update: an
   else if (user && tgName && user.tg !== tgName) { user = { ...user, tg: tgName }; await setLinked(tenant.id, chatId, user.username, tgName); }
   const site = await storeSiteUrl(tenant.id);
   const ctx: Ctx = { tenant, cfg, chatId, msgId: q?.message?.message_id ?? null, user, site, lang };
+
+  if (cfg.maintenance) {
+    if (q) await tgApi(cfg.token, "answerCallbackQuery", { callback_query_id: q.id });
+    return maintenanceScreen(ctx);
+  }
+
+  // phone number shared with the "Share my number" button (must be the sender's OWN number)
+  if (m?.contact) {
+    const own = Number(m.contact.user_id) === Number(m.from?.id);
+    const digits = String(m.contact.phone_number ?? "").replace(/[^\d+]/g, "").slice(0, 20);
+    if (!own || digits.replace(/\D/g, "").length < 8) return void (await tgApi(cfg.token, "sendMessage", { chat_id: chatId, text: "Please share your own number with the button." }));
+    await writeSetting(tenant.id, PHONE_KEY(chatId), { n: digits });
+    if (user && /^tg\d+$/.test(user.mobile)) { try { await tdb(tenant.id).from("users").update({ mobile_number: digits }).eq("username", user.username); } catch {} }
+    await tgApi(cfg.token, "sendMessage", { chat_id: chatId, text: "✅ Thank you!", reply_markup: { remove_keyboard: true } });
+    return home({ ...ctx, msgId: null });
+  }
+  if (m?.text === "⏭ Skip") {
+    await writeSetting(tenant.id, PHONE_KEY(chatId), { skip: true });
+    await tgApi(cfg.token, "sendMessage", { chat_id: chatId, text: "👍", reply_markup: { remove_keyboard: true } });
+    return home({ ...ctx, msgId: null });
+  }
+  if (m && /^\/(start|menu)\b/i.test(String(m.text ?? ""))) {
+    await writeSetting(tenant.id, `shopbot_seen:${chatId}`, { at: new Date().toISOString().slice(0, 10) });
+    if (cfg.askPhone) {
+      const ph = await readSetting(tenant.id, PHONE_KEY(chatId));
+      if (!ph.data?.value) return askPhone(ctx);
+    }
+  }
 
   if (q) {
     await tgApi(cfg.token, "answerCallbackQuery", { callback_query_id: q.id });
