@@ -133,7 +133,7 @@ export default function ShopBotManager() {
             {users.map((u) => (
               <div key={u.chat} className="py-1.5">
                 <button onClick={() => showLedger(u.username)} className="flex w-full items-center justify-between text-left">
-                  <span><b>{u.username}</b> <span className="text-slate-500">· {u.role}</span></span>
+                  <span><b>{u.username}</b> <span className="text-slate-500">· {u.role}{u.tg ? ` · @${u.tg}` : ""}</span></span>
                   <span className="font-bold text-emerald-300">₹{u.balance}</span>
                 </button>
                 {open === u.username && (

@@ -50,6 +50,76 @@ export async function saveBotConfig(tenantId: string, c: BotConfig) {
   return writeSetting(tenantId, KEY, c);
 }
 
+
+/* ---------------- languages (Telegram menu text only; product names are never translated) ---------------- */
+export const LANGS = [["en", "English"], ["ta", "தமிழ்"], ["hi", "हिन्दी"], ["te", "తెలుగు"], ["ne", "नेपाली"]] as const;
+type Lang = "en" | "ta" | "hi" | "te" | "ne";
+const LI: Record<string, number> = { ta: 0, hi: 1, te: 2, ne: 3 };
+/** English text -> [Tamil, Hindi, Telugu, Nepali]. Anything not listed stays English. */
+const PH: Record<string, string[]> = {
+  "🛍 Store": ["🛍 கடை", "🛍 स्टोर", "🛍 స్టోర్", "🛍 स्टोर"],
+  "👤 Profile": ["👤 சுயவிவரம்", "👤 प्रोफ़ाइल", "👤 ప్రొఫైల్", "👤 प्रोफाइल"],
+  "📦 My orders": ["📦 என் ஆர்டர்கள்", "📦 मेरे ऑर्डर", "📦 నా ఆర్డర్లు", "📦 मेरा अर्डर"],
+  "💳 Add balance": ["💳 பணம் சேர்", "💳 बैलेंस जोड़ें", "💳 బ్యాలెన్స్ జోడించండి", "💳 ब्यालेन्स थप्नुहोस्"],
+  "⭐ Become reseller": ["⭐ ரீசெல்லர் ஆகுங்கள்", "⭐ रिसेलर बनें", "⭐ రీసెల్లర్ అవ్వండి", "⭐ रिसेलर बन्नुहोस्"],
+  "🆘 Support": ["🆘 உதவி", "🆘 सहायता", "🆘 సహాయం", "🆘 सहयोग"],
+  "📘 How to use": ["📘 பயன்படுத்துவது எப்படி", "📘 कैसे उपयोग करें", "📘 ఎలా వాడాలి", "📘 कसरी प्रयोग गर्ने"],
+  "📢 Main channel": ["📢 முதன்மை சேனல்", "📢 मुख्य चैनल", "📢 ప్రధాన ఛానల్", "📢 मुख्य च्यानल"],
+  "📁 File channel": ["📁 கோப்பு சேனல்", "📁 फ़ाइल चैनल", "📁 ఫైల్ ఛానల్", "📁 फाइल च्यानल"],
+  "🔑 Sign in": ["🔑 உள்நுழை", "🔑 साइन इन", "🔑 సైన్ ఇన్", "🔑 साइन इन"],
+  "🚪 Sign out": ["🚪 வெளியேறு", "🚪 साइन आउट", "🚪 సైన్ అవుట్", "🚪 साइन आउट"],
+  "🌐 Website": ["🌐 இணையதளம்", "🌐 वेबसाइट", "🌐 వెబ్‌సైట్", "🌐 वेबसाइट"],
+  "🈯 Language": ["🈯 மொழி", "🈯 भाषा", "🈯 భాష", "🈯 भाषा"],
+  "‹ Menu": ["‹ மெனு", "‹ मेनू", "‹ మెనూ", "‹ मेनु"],
+  "‹ Back": ["‹ பின்", "‹ वापस", "‹ వెనుకకు", "‹ पछाडि"],
+  "‹ Sections": ["‹ பிரிவுகள்", "‹ सेक्शन", "‹ విభాగాలు", "‹ खण्डहरू"],
+  "✖ Cancel": ["✖ ரத்து", "✖ रद्द करें", "✖ రద్దు", "✖ रद्द"],
+  "Pick a section": ["பிரிவைத் தேர்ந்தெடுக்கவும்", "सेक्शन चुनें", "విభాగాన్ని ఎంచుకోండి", "खण्ड छान्नुहोस्"],
+  "Choose a product": ["பொருளைத் தேர்ந்தெடுக்கவும்", "प्रोडक्ट चुनें", "ప్రోడక్ట్‌ను ఎంచుకోండి", "उत्पादन छान्नुहोस्"],
+  "Pick a plan": ["திட்டத்தைத் தேர்ந்தெடுக்கவும்", "प्लान चुनें", "ప్లాన్‌ను ఎంచుకోండి", "प्लान छान्नुहोस्"],
+  "Confirm order": ["ஆர்டரை உறுதிசெய்", "ऑर्डर कन्फ़र्म करें", "ఆర్డర్‌ను నిర్ధారించండి", "अर्डर पक्का गर्नुहोस्"],
+  "Order complete ✅": ["ஆர்டர் முடிந்தது ✅", "ऑर्डर पूरा ✅", "ఆర్డర్ పూర్తైంది ✅", "अर्डर पूरा ✅"],
+  "My orders": ["என் ஆர்டர்கள்", "मेरे ऑर्डर", "నా ఆర్డర్లు", "मेरा अर्डर"],
+  "Add balance": ["பணம் சேர்", "बैलेंस जोड़ें", "బ్యాలెన్స్ జోడించండి", "ब्यालेन्स थप्नुहोस्"],
+  "Choose an amount": ["தொகையைத் தேர்ந்தெடுக்கவும்", "राशि चुनें", "మొత్తాన్ని ఎంచుకోండి", "रकम छान्नुहोस्"],
+  "Not enough balance.": ["போதிய இருப்பு இல்லை.", "बैलेंस पर्याप्त नहीं है।", "బ్యాలెన్స్ సరిపోదు.", "ब्यालेन्स पुग्दैन।"],
+  "✅ I have paid": ["✅ நான் பணம் செலுத்தினேன்", "✅ मैंने भुगतान कर दिया", "✅ నేను చెల్లించాను", "✅ मैले भुक्तानी गरें"],
+  "Become a reseller": ["ரீசெல்லர் ஆகுங்கள்", "रिसेलर बनें", "రీసెల్లర్ అవ్వండి", "रिसेलर बन्नुहोस्"],
+  "Choose your language": ["உங்கள் மொழியைத் தேர்ந்தெடுக்கவும்", "अपनी भाषा चुनें", "మీ భాషను ఎంచుకోండి", "आफ्नो भाषा छान्नुहोस्"],
+  "YOUR PROFILE": ["உங்கள் சுயவிவரம்", "आपकी प्रोफ़ाइल", "మీ ప్రొఫైల్", "तपाईंको प्रोफाइल"],
+  "Customer": ["வாடிக்கையாளர்", "ग्राहक", "కస్టమర్", "ग्राहक"],
+  "Reseller": ["ரீசெல்லர்", "रिसेलर", "రీసెల్లర్", "रिसेलर"],
+  "Wallet": ["வாலட்", "वॉलेट", "వాలెట్", "वालेट"],
+  "Orders": ["ஆர்டர்கள்", "ऑर्डर", "ఆర్డర్లు", "अर्डर"],
+  "Spent": ["செலவு", "खर्च", "ఖర్చు", "खर्च"],
+  "Last order": ["கடைசி ஆர்டர்", "पिछला ऑर्डर", "చివరి ఆర్డర్", "पछिल्लो अर्डर"],
+  "Member since": ["உறுப்பினர் ஆன நாள்", "सदस्य बने", "సభ్యులైన తేదీ", "सदस्य मिति"],
+  "Telegram": ["டெலிகிராம்", "टेलीग्राम", "టెలిగ్రామ్", "टेलिग्राम"],
+  "Nothing is on sale right now.": ["இப்போது விற்பனைக்கு எதுவும் இல்லை.", "अभी कुछ भी बिक्री पर नहीं है।", "ప్రస్తుతం అమ్మకానికి ఏమీ లేదు.", "अहिले बिक्रीमा केही छैन।"],
+  "Under maintenance": ["பராமரிப்பில் உள்ளது", "मेंटेनेंस में है", "మెయింటెనెన్స్‌లో ఉంది", "मर्मतमा छ"],
+};
+export const DEFAULT_WELCOME = "✨ Welcome! You are in the right place.\n\n🔑 Genuine keys, delivered in seconds\n💳 Quick wallet top-up\n🛡 Safe, trusted and always updated\n💬 Friendly support when you need it\n\nTap a button below to begin 👇";
+const WELCOME_TR: Record<string, string> = {
+  ta: "✨ வரவேற்கிறோம்! சரியான இடத்திற்கு வந்துள்ளீர்கள்.\n\n🔑 உண்மையான கீகள், சில நொடிகளில் டெலிவரி\n💳 வேகமான வாலட் டாப்-அப்\n🛡 பாதுகாப்பானது, நம்பகமானது\n💬 தேவைப்படும்போது நட்பான உதவி\n\nதொடங்க கீழே உள்ள பொத்தானைத் தட்டவும் 👇",
+  hi: "✨ स्वागत है! आप सही जगह पर हैं।\n\n🔑 असली की, कुछ ही सेकंड में डिलीवरी\n💳 तेज़ वॉलेट टॉप-अप\n🛡 सुरक्षित, भरोसेमंद और हमेशा अपडेटेड\n💬 ज़रूरत पर दोस्ताना सपोर्ट\n\nशुरू करने के लिए नीचे बटन दबाएँ 👇",
+  te: "✨ స్వాగతం! మీరు సరైన చోటికి వచ్చారు.\n\n🔑 నిజమైన కీలు, సెకన్లలో డెలివరీ\n💳 వేగంగా వాలెట్ టాప్-అప్\n🛡 సురక్షితం, నమ్మకమైనది\n💬 అవసరమైనప్పుడు స్నేహపూర్వక సపోర్ట్\n\nప్రారంభించడానికి కింది బటన్ నొక్కండి 👇",
+  ne: "✨ स्वागत छ! तपाईं सही ठाउँमा हुनुहुन्छ।\n\n🔑 असली की, केही सेकेन्डमा डेलिभरी\n💳 छिटो वालेट टप-अप\n🛡 सुरक्षित, भरपर्दो र सधैं अपडेट\n💬 आवश्यक परेमा मैत्रीपूर्ण सहयोग\n\nसुरु गर्न तलको बटन थिच्नुहोस् 👇",
+};
+const HEAD = ["Pick a section", "Choose a product", "Pick a plan", "Confirm order", "Order complete ✅", "My orders", "Add balance", "Choose an amount", "Become a reseller", "Choose your language", "Nothing is on sale right now.", "Under maintenance", "Not enough balance."];
+const tx = (lang: Lang, en: string) => (lang === "en" ? en : PH[en]?.[LI[lang]] ?? en);
+/** Translate known phrases inside a message (whole phrases only). */
+function trText(lang: Lang, text: string) {
+  if (lang === "en") return text;
+  let out = text;
+  for (const k of HEAD) if (out.includes(k)) out = out.split(k).join(PH[k][LI[lang]]);
+  return out;
+}
+async function getLang(tenantId: string, chatId: number): Promise<Lang> {
+  const r = await readSetting(tenantId, `shopbot_lang:${chatId}`);
+  const l = String(r.data?.value?.l ?? "en");
+  return (["ta", "hi", "te", "ne"].includes(l) ? l : "en") as Lang;
+}
+
 /* ---------------- Telegram API ---------------- */
 export async function tgApi(token: string, method: string, payload: Record<string, unknown>): Promise<{ ok: boolean; result?: any; error?: string }> {
   try {
@@ -68,10 +138,12 @@ const tag = (name: string, duration: string) => createHash("sha1").update(`${nam
 type Btn = { text: string; callback_data?: string; url?: string };
 const cb = (text: string, data: string): Btn => ({ text, callback_data: data });
 
-type Linked = { id: string; username: string; role: string; mobile: string } | null;
-type Ctx = { tenant: Tenant; cfg: BotConfig; chatId: number; msgId: number | null; user: Linked; site: string };
+type Linked = { id: string; username: string; role: string; mobile: string; tg: string } | null;
+type Ctx = { tenant: Tenant; cfg: BotConfig; chatId: number; msgId: number | null; user: Linked; site: string; lang: Lang };
 
-async function say(ctx: Ctx, text: string, rows: Btn[][] = []) {
+async function say(ctx: Ctx, textIn: string, rowsIn: Btn[][] = []) {
+  const text = trText(ctx.lang, textIn);
+  const rows = ctx.lang === "en" ? rowsIn : rowsIn.map((r) => r.map((b) => ({ ...b, text: tx(ctx.lang, b.text) })));
   const reply_markup = { inline_keyboard: rows };
   if (ctx.msgId) {
     const r = await tgApi(ctx.cfg.token, "editMessageText", { chat_id: ctx.chatId, message_id: ctx.msgId, text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup });
@@ -88,9 +160,9 @@ async function getLinked(tenantId: string, chatId: number): Promise<Linked> {
   const u = await tdb(tenantId).from("users").select("id, username, role, mobile_number").eq("username", String(v.username)).maybeSingle();
   if (u.error || !u.data) return null;
   const d: any = u.data;
-  return { id: String(d.id), username: String(d.username), role: normalizeRole(d.role), mobile: String(d.mobile_number ?? "") };
+  return { id: String(d.id), username: String(d.username), role: normalizeRole(d.role), mobile: String(d.mobile_number ?? ""), tg: String(v.tg ?? "") };
 }
-const setLinked = (tenantId: string, chatId: number, username: string | null) => writeSetting(tenantId, `shopbot_chat:${chatId}`, username ? { username } : {});
+const setLinked = (tenantId: string, chatId: number, username: string | null, tg = "") => writeSetting(tenantId, `shopbot_chat:${chatId}`, username ? { username, tg } : {});
 type State = { step?: string; [k: string]: unknown };
 async function getState(tenantId: string, chatId: number): Promise<State> {
   const r = await readSetting(tenantId, `shopbot_state:${chatId}`);
@@ -127,20 +199,21 @@ async function loadShop(tenantId: string): Promise<{ cats: string[]; byCat: Reco
   }
   const cats = categoriesFor(list.map((p) => p.category)).filter((c) => list.some((p) => p.category === c));
   const byCat: Record<string, ShopProduct[]> = {};
-  for (const c of cats) byCat[c] = list.filter((p) => p.category === c);
+  for (const c of cats) { const inCat = list.filter((p) => p.category === c); byCat[c] = [...inCat.filter((p) => p.status !== "MAINTENANCE"), ...inCat.filter((p) => p.status === "MAINTENANCE")]; }
   return { cats, byCat };
 }
 
 /* ---------------- screens ---------------- */
+function welcomeText(ctx: Ctx) {
+  const w = ctx.cfg.welcome.trim();
+  if (!w || w === DEFAULT_WELCOME) return ctx.lang === "en" ? DEFAULT_WELCOME : WELCOME_TR[ctx.lang] ?? DEFAULT_WELCOME;
+  return w;
+}
+
 async function home(ctx: Ctx) {
   const { cfg, user, tenant } = ctx;
   const rows: Btn[][] = [];
-  let head = `▍<b>${esc(tenant.brandName || "Store")}</b>\n`;
-  if (user) {
-    const bal = (await getBalance(tenant.id, user.username)) ?? 0;
-    head += `\n👤 <b>${esc(user.username)}</b>${isResellerRole(user.role) ? "  ·  reseller" : ""}\n💰 Wallet  <b>${money(bal)}</b>\n`;
-  } else head += `\nSign in with your store account to buy.\n`;
-  if (cfg.welcome) head += `\n${esc(cfg.welcome)}\n`;
+  const head = `▍<b>${esc(tenant.brandName || "Store")}</b>\n\n${esc(welcomeText(ctx))}\n`;
   const r1: Btn[] = [];
   if (cfg.features.shop) r1.push(cb(lbl(cfg, "shop", "🛍 Store"), "s"));
   if (user) r1.push(cb(lbl(cfg, "profile", "👤 Profile"), "pf"));
@@ -164,6 +237,7 @@ async function home(ctx: Ctx) {
   if (cfg.website) r4.push(user ? cb(lbl(cfg, "signout", "🚪 Sign out"), "out") : cb(lbl(cfg, "signin", "🔑 Sign in"), "in"));
   if (cfg.website && ctx.site) r4.push({ text: lbl(cfg, "website", "🌐 Website"), url: ctx.site });
   if (r4.length) rows.push(r4);
+  rows.push([cb("🈯 Language", "lg")]);
   await say(ctx, head, rows);
 }
 
@@ -181,17 +255,19 @@ async function profile(ctx: Ctx) {
   const since = String((u.data as any)?.created_at ?? "").slice(0, 10);
   const last = rows[0]?.purchased_at ? String(rows[0].purchased_at).slice(0, 10) : "-";
   const reseller = isResellerRole(user.role);
+  const L = (k: string) => tx(ctx.lang, k);
   const text =
-    `╭─ <b>YOUR PROFILE</b>\n` +
+    `╭─ <b>${L("YOUR PROFILE")}</b>\n` +
     `│\n` +
     `│ 👤 <b>${esc(user.username)}</b>\n` +
-    `│ 🏷 ${reseller ? "⭐ Reseller" : "Customer"}\n` +
+    (user.tg ? `│ ✈️ ${L("Telegram")} <b>@${esc(user.tg)}</b>\n` : "") +
+    `│ 🏷 ${reseller ? "⭐ " + L("Reseller") : L("Customer")}\n` +
     `│\n` +
-    `│ 💰 Wallet     <b>${money(bal ?? 0)}</b>\n` +
-    `│ 🧾 Orders     <b>${rows.length}</b>\n` +
-    `│ 💸 Spent      <b>${money(spent)}</b>\n` +
-    `│ 🕒 Last order <b>${esc(last)}</b>\n` +
-    (since ? `│ 📅 Member since <b>${esc(since)}</b>\n` : "") +
+    `│ 💰 ${L("Wallet")}  <b>${money(bal ?? 0)}</b>\n` +
+    `│ 🧾 ${L("Orders")}  <b>${rows.length}</b>\n` +
+    `│ 💸 ${L("Spent")}  <b>${money(spent)}</b>\n` +
+    `│ 🕒 ${L("Last order")}  <b>${esc(last)}</b>\n` +
+    (since ? `│ 📅 ${L("Member since")}  <b>${esc(since)}</b>\n` : "") +
     `╰──────────────`;
   const rws: Btn[][] = [];
   const a: Btn[] = [];
@@ -201,6 +277,13 @@ async function profile(ctx: Ctx) {
   if (cfg.features.reseller && !reseller && user.role === "user") rws.push([cb("⭐ Become reseller", "rs")]);
   rws.push([cb("‹ Menu", "h")]);
   await say(ctx, text, rws);
+}
+
+async function languageMenu(ctx: Ctx) {
+  const rows: Btn[][] = [];
+  for (let i = 0; i < LANGS.length; i += 2) rows.push(LANGS.slice(i, i + 2).map(([c, n]) => cb(`${c === ctx.lang ? "✅ " : ""}${n}`, `lg:${c}`)));
+  rows.push([cb("‹ Menu", "h")]);
+  await say(ctx, "▍<b>🈯 Choose your language</b>", rows);
 }
 
 async function categories(ctx: Ctx) {
@@ -217,7 +300,7 @@ async function productList(ctx: Ctx, ci: number, _page = 0) {
   const cat = shop.cats[ci];
   if (!cat) return categories(ctx);
   const items = shop.byCat[cat].slice(0, 90);
-  const rows: Btn[][] = items.map((p, k) => [cb(`${p.status === "MAINTENANCE" ? "🛠 " : ""}${p.name}`.slice(0, 60), `p:${ci}:${k}`)]);
+  const rows: Btn[][] = items.map((p, k) => [cb(`${p.status === "MAINTENANCE" ? "🔴 " : ""}${p.name}`.slice(0, 60), `p:${ci}:${k}`)]);
   rows.push([cb("‹ Sections", "s")]);
   await say(ctx, `▍<b>${esc(categoryLabel(cat))}</b>\nChoose a product`, rows);
 }
@@ -228,7 +311,7 @@ async function productPage(ctx: Ctx, ci: number, pi: number) {
   const p = cat ? shop.byCat[cat][pi] : undefined;
   if (!p) return categories(ctx);
   const reseller = !!ctx.user && isResellerRole(ctx.user.role);
-  if (p.status === "MAINTENANCE") return say(ctx, `▍<b>${esc(p.name)}</b>\n\n🛠 Under maintenance. Please check back soon.`, [[cb("‹ Back", `c:${ci}:0`)]]);
+  if (p.status === "MAINTENANCE") return say(ctx, `▍<b>${esc(p.name)}</b>\n\n🔴 Under maintenance. Please check back soon.`, [[cb("‹ Back", `c:${ci}:0`)]]);
   const rows: Btn[][] = p.tiers.slice(0, 12).map((t, ti) => [cb(`${t.duration}  ·  ${money(reseller && t.reseller ? t.reseller : t.price)}`, `b:${ci}:${pi}:${ti}:${tag(p.name, t.duration)}`)]);
   rows.push([cb("‹ Back", `c:${ci}:0`)]);
   await say(ctx, `▍<b>${esc(p.name)}</b>\nPick a plan`, rows);
@@ -439,20 +522,25 @@ async function resellerDo(ctx: Ctx) {
 }
 
 /** Bot-only stores (website OFF): the customer's Telegram account becomes a store account automatically. */
-async function ensureBotAccount(tenantId: string, chatId: number): Promise<Linked> {
-  const username = `tg${chatId}`;
+async function ensureBotAccount(tenantId: string, chatId: number, tg: string): Promise<Linked> {
   const db = tdb(tenantId);
+  const fallback = `tg${chatId}`;
+  let username = fallback;
+  if (/^[A-Za-z0-9_.-]{3,32}$/.test(tg) && tg.toLowerCase() !== fallback) {
+    const taken = await db.from("users").select("username, mobile_number").eq("username", tg).maybeSingle();
+    if (!taken.data || String((taken.data as any).mobile_number ?? "") === fallback) username = tg; // their Telegram name is free (or already theirs)
+  }
   const ex = await db.from("users").select("id, username, role, mobile_number").eq("username", username).maybeSingle();
   let d: any = ex.data;
   if (!d) {
-    const ins = await db.from("users").insert([{ username, password: hashPassword(randomBytes(24).toString("hex")), email: "", mobile_number: `tg${chatId}`, role: "user" }]);
+    const ins = await db.from("users").insert([{ username, password: hashPassword(randomBytes(24).toString("hex")), email: "", mobile_number: fallback, role: "user" }]);
     if (ins.error) { console.error("BOT ACCOUNT CREATE ERROR:", ins.error.message); return null; }
     const again = await db.from("users").select("id, username, role, mobile_number").eq("username", username).maybeSingle();
     d = again.data;
   }
   if (!d) return null;
-  await setLinked(tenantId, chatId, username);
-  return { id: String(d.id), username, role: normalizeRole(d.role), mobile: String(d.mobile_number ?? "") };
+  await setLinked(tenantId, chatId, username, tg);
+  return { id: String(d.id), username, role: normalizeRole(d.role), mobile: String(d.mobile_number ?? ""), tg };
 }
 
 /* ---------------- entry point ---------------- */
@@ -462,10 +550,13 @@ export async function handleBotUpdate(tenant: Tenant, cfg: BotConfig, update: an
   if (!chat || chat.type !== "private") return;
   const chatId = Number(chat.id);
   if (!Number.isFinite(chatId)) return;
-  let user = await getLinked(tenant.id, chatId);
-  if (!user && !cfg.website) user = await ensureBotAccount(tenant.id, chatId);
+  const tgName = String((m?.from ?? q?.from)?.username ?? "").slice(0, 40);
+  const [lang, user0] = await Promise.all([getLang(tenant.id, chatId), getLinked(tenant.id, chatId)]);
+  let user = user0;
+  if (!user && !cfg.website) user = await ensureBotAccount(tenant.id, chatId, tgName);
+  else if (user && tgName && user.tg !== tgName) { user = { ...user, tg: tgName }; await setLinked(tenant.id, chatId, user.username, tgName); }
   const site = await storeSiteUrl(tenant.id);
-  const ctx: Ctx = { tenant, cfg, chatId, msgId: q?.message?.message_id ?? null, user, site };
+  const ctx: Ctx = { tenant, cfg, chatId, msgId: q?.message?.message_id ?? null, user, site, lang };
 
   if (q) {
     await tgApi(cfg.token, "answerCallbackQuery", { callback_query_id: q.id });
@@ -489,6 +580,10 @@ export async function handleBotUpdate(tenant: Tenant, cfg: BotConfig, update: an
       case "tv": return cfg.features.topup ? topupVerify(ctx) : home(ctx);
       case "tx": await setState(tenant.id, chatId, {}); return home(ctx);
       case "pf": return profile(ctx);
+      case "lg": {
+        if (["ta", "hi", "te", "ne", "en"].includes(String(p[1]))) { await writeSetting(tenant.id, `shopbot_lang:${chatId}`, { l: p[1] }); return home({ ...ctx, lang: p[1] as Lang }); }
+        return languageMenu(ctx);
+      }
       case "rs": return resellerOffer(ctx);
       case "ru": return resellerDo(ctx);
       case "rk": {
@@ -533,8 +628,8 @@ export async function handleBotUpdate(tenant: Tenant, cfg: BotConfig, update: an
     const [a, b] = await Promise.all([db.from("users").select("id, username, role, mobile_number, password").eq("username", ident).limit(5), db.from("users").select("id, username, role, mobile_number, password").eq("mobile_number", ident).limit(5)]);
     const found = [...((a.data as any[]) ?? []), ...((b.data as any[]) ?? [])].find((u) => text.length <= 200 && verifyPassword(text, String(u.password ?? "")));
     if (!found) return say(ctx, "❌ Wrong username or password.", [[cb("🔑 Try again", "in"), cb("‹ Menu", "h")]]);
-    await setLinked(tenant.id, chatId, String(found.username));
-    return home({ ...ctx, user: { id: String(found.id), username: String(found.username), role: normalizeRole(found.role), mobile: String(found.mobile_number ?? "") }, msgId: null });
+    await setLinked(tenant.id, chatId, String(found.username), tgName);
+    return home({ ...ctx, user: { id: String(found.id), username: String(found.username), role: normalizeRole(found.role), mobile: String(found.mobile_number ?? ""), tg: tgName }, msgId: null });
   }
   if (st.step === "reset_key" && user && cfg.features.reset && tenant.id === OWNER_TENANT_ID) {
     await setState(tenant.id, chatId, {});

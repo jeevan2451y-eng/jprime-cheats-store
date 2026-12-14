@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "crypto";
 import { rateLimit, requireTenantAdmin } from "@/lib/auth";
 import { OWNER_TENANT_ID } from "@/lib/tenant";
-import { cleanLabels, loadBotConfig, saveBotConfig, tgApi } from "@/lib/shop-bot";
+import { DEFAULT_WELCOME, cleanLabels, loadBotConfig, saveBotConfig, tgApi } from "@/lib/shop-bot";
 import { creditWallet, debitWallet, logWalletTransaction } from "@/lib/wallet";
 import { tdb, listSettingsByPrefix } from "@/lib/tenant-db";
 import { getBalance } from "@/lib/wallet";
@@ -16,7 +16,7 @@ const TOKEN_RE = /^\d{5,15}:[A-Za-z0-9_-]{30,60}$/;
 
 async function view(c: Awaited<ReturnType<typeof loadBotConfig>>, isOwner: boolean, tenantId: string, withAll = false) {
   const o = await getStoreOptions(tenantId);
-  return { success: true, isOwner, connected: !!c.token && c.enabled, botUsername: c.botUsername, welcome: c.welcome, support: c.support, howto: c.howto, channel: c.channel, fileChannel: c.fileChannel, labels: c.labels, website: c.website, features: c.features, upgradePrice: o.upgradePrice, ...(withAll && isOwner ? { bots: await listShopBots().catch(() => []) } : {}) };
+  return { success: true, isOwner, connected: !!c.token && c.enabled, botUsername: c.botUsername, welcome: c.welcome || DEFAULT_WELCOME, support: c.support, howto: c.howto, channel: c.channel, fileChannel: c.fileChannel, labels: c.labels, website: c.website, features: c.features, upgradePrice: o.upgradePrice, ...(withAll && isOwner ? { bots: await listShopBots().catch(() => []) } : {}) };
 }
 
 /** Store admin: connect / control THIS store's Telegram shop bot. The token never leaves the server. */
@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
     const linked = (await listSettingsByPrefix(tenantId, "shopbot_chat:", 100)).filter(([, v]) => v?.username);
     const roles = await tdb(tenantId).from("users").select("username, role").in("username", linked.map(([, v]) => String(v.username)));
     const roleOf = new Map<string, string>(((roles.data as any[]) ?? []).map((r) => [String(r.username), String(r.role)]));
-    const users = await Promise.all(linked.map(async ([chat, v]) => ({ chat, username: String(v.username), role: roleOf.get(String(v.username)) ?? "user", balance: (await getBalance(tenantId, String(v.username))) ?? 0 })));
+    const users = await Promise.all(linked.map(async ([chat, v]) => ({ chat, username: String(v.username), tg: String(v.tg ?? ""), role: roleOf.get(String(v.username)) ?? "user", balance: (await getBalance(tenantId, String(v.username))) ?? 0 })));
     return NextResponse.json({ success: true, users }, { headers: NO_STORE });
   }
   if (action === "ledger") {
