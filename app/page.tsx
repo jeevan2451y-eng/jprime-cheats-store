@@ -216,6 +216,7 @@ export default function Home() {
         </div>
       )}
 
+      {design !== "classic" && <div className="relative z-30 pt-3"><KeyResetLink /></div>}
       {design !== "classic" ? (
         <DesignedStore
           design={design}
@@ -249,7 +250,6 @@ export default function Home() {
           {/* Hero Banner Section */}
           <Hero onScrollToProducts={scrollToProducts} />
           <SeasonScene onShop={scrollToProducts} />
-          <KeyResetLink />
 
           {/* Product catalog */}
           <section
@@ -257,6 +257,7 @@ export default function Home() {
             className="scroll-mt-20 px-4 sm:px-6 lg:px-8 py-16 sm:py-20"
           >
             <div className="mx-auto max-w-7xl">
+              <KeyResetLink />
               {/* Category switcher */}
               <div className="flex flex-wrap justify-center gap-2.5 sm:gap-3 mb-12 sm:mb-14">
                 {categoryIds.map((id) => ({
