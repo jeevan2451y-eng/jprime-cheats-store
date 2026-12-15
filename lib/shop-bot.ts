@@ -20,9 +20,16 @@ import { upgradeToReseller } from "@/lib/upgrade-reseller";
 import { sarifConfigured, sarifReset, sarifResetApis } from "@/lib/sarif";
 
 export type BotFeatures = { shop: boolean; orders: boolean; topup: boolean; reset: boolean; reseller: boolean };
-export type BotConfig = { enabled: boolean; token: string; secret: string; botUsername: string; welcome: string; support: string; howto: string; channel: string; fileChannel: string; labels: Record<string, string>; texts: Record<string, string>; maintenance: boolean; askPhone: boolean; buttonColor: string; website: boolean; features: BotFeatures };
+export type BotConfig = { enabled: boolean; token: string; secret: string; botUsername: string; welcome: string; support: string; howto: string; channel: string; fileChannel: string; labels: Record<string, string>; texts: Record<string, string>; maintenance: boolean; askPhone: boolean; buttonColor: string; storeName: string; colors: Record<string, string>; order: string[]; layout: string; website: boolean; features: BotFeatures };
 export const LABEL_KEYS = ["shop", "topup", "profile", "orders", "reseller", "support", "howto", "signin", "signout", "website", "channel", "files"] as const;
 export const cleanLabels = (v: any): Record<string, string> => { const o: Record<string, string> = {}; for (const k of LABEL_KEYS) { const t = String(v?.[k] ?? "").replace(/[\u0000-\u001f<>&]/g, "").trim().slice(0, 24); if (t) o[k] = t; } return o; };
+/** Main-menu buttons the store can re-order and colour. "signin" also stands for Sign out. */
+export const ORDER_KEYS = ["shop", "profile", "orders", "topup", "reset", "reseller", "howto", "support", "channel", "files", "signin", "website"] as const;
+const COLORS = ["primary", "success", "danger", "plain"];
+export const cleanColors = (v: any): Record<string, string> => { const o: Record<string, string> = {}; for (const k of ORDER_KEYS) { const t = String(v?.[k] ?? ""); if (COLORS.includes(t)) o[k] = t; } return o; };
+export const cleanOrder = (v: any): string[] => (Array.isArray(v) ? Array.from(new Set(v.map((x) => String(x)).filter((x) => (ORDER_KEYS as readonly string[]).includes(x)))) : []);
+export const cleanLayout = (v: any): string => (["1", "2", "3"].includes(String(v)) ? String(v) : "");
+export const cleanStoreName = (v: any): string => String(v ?? "").replace(/[\u0000-\u001f<>&]/g, "").trim().slice(0, 30);
 const lbl = (c: BotConfig, k: string, d: string) => c.labels[k] || d;
 const linkOf = (v: string) => (/^https?:\/\//i.test(v) ? v : v ? `https://t.me/${v.replace(/^@/, "")}` : "");
 export const DEFAULT_FEATURES: BotFeatures = { shop: true, orders: true, topup: true, reset: false, reseller: false };
@@ -45,6 +52,10 @@ export async function loadBotConfig(tenantId: string): Promise<BotConfig> {
     texts: cleanTexts(v.texts),
     maintenance: v.maintenance === true,
     buttonColor: ["primary", "success", "danger"].includes(v.buttonColor) ? v.buttonColor : "",
+    storeName: cleanStoreName(v.storeName),
+    colors: cleanColors(v.colors),
+    order: cleanOrder(v.order),
+    layout: cleanLayout(v.layout),
     askPhone: v.askPhone !== false,
     website: v.website !== false,
     features: { ...DEFAULT_FEATURES, ...(v.features && typeof v.features === "object" ? { shop: v.features.shop !== false, orders: v.features.orders !== false, topup: v.features.topup !== false, reset: v.features.reset === true, reseller: v.features.reseller === true } : {}) },
@@ -162,6 +173,14 @@ type Linked = { id: string; username: string; role: string; mobile: string; tg: 
 type Ctx = { tenant: Tenant; cfg: BotConfig; chatId: number; msgId: number | null; user: Linked; site: string; lang: Lang; isOwner: boolean };
 /** Main-menu button in the colour the store picked (empty = plain/transparent). */
 const mb = (cfg: BotConfig, text: string, data: string): Btn => (cfg.buttonColor ? sb(text, data, cfg.buttonColor as "primary" | "success" | "danger") : cb(text, data));
+/** Colour a main-menu button: the store's per-button choice wins; otherwise Store / Add balance / Reseller follow the global colour. */
+const kb = (cfg: BotConfig, key: string, b: Btn): Btn => {
+  const own = cfg.colors[key];
+  const c = own ?? (["shop", "topup", "reseller"].includes(key) ? cfg.buttonColor : "");
+  return ["primary", "success", "danger"].includes(c) ? { ...b, style: c as "primary" | "success" | "danger" } : b;
+};
+/** Name shown in the headers: the store's own "Bot store name", else the website brand. */
+const sname = (ctx: Ctx) => ctx.cfg.storeName || ctx.tenant.brandName || "Store";
 
 async function say(ctx: Ctx, textIn: string, rowsIn: Btn[][] = []) {
   const text = trText(ctx.lang, textIn);
@@ -256,31 +275,36 @@ function welcomeText(ctx: Ctx) {
 
 async function home(ctx: Ctx) {
   const { cfg, user, tenant } = ctx;
-  const rows: Btn[][] = [];
-  const head = `<b>${esc((tenant.brandName || "Store").toUpperCase())}</b>\n${LINE}\n\n${esc(welcomeText(ctx))}\n`;
-  const r1: Btn[] = [];
-  if (cfg.features.shop) r1.push(mb(cfg, lbl(cfg, "shop", "🛍 Store"), "s"));
-  if (user) r1.push(cb(lbl(cfg, "profile", "👤 Profile"), "pf"));
-  if (r1.length) rows.push(r1);
-  if (cfg.features.orders && user) rows.push([cb(lbl(cfg, "orders", "📦 My orders"), "o")]);
-  const r2: Btn[] = [];
-  if (cfg.features.topup && user && (await topupReady(tenant))) r2.push(mb(cfg, lbl(cfg, "topup", "💳 Add balance"), "t"));
-  if (cfg.features.reset && user && tenant.id === OWNER_TENANT_ID && sarifConfigured()) r2.push(cb("🔐 Reset key", "r"));
-  if (r2.length) rows.push(r2);
+  const head = `<b>${esc(sname(ctx).toUpperCase())}</b>\n${LINE}\n\n${esc(welcomeText(ctx))}\n`;
+  const items: { k: string; g: string; b: Btn }[] = [];
+  const add = (k: string, g: string, b: Btn) => items.push({ k, g, b: kb(cfg, k, b) });
+  if (cfg.features.shop) add("shop", "r1", cb(lbl(cfg, "shop", "🛍 Store"), "s"));
+  if (user) add("profile", "r1", cb(lbl(cfg, "profile", "👤 Profile"), "pf"));
+  if (cfg.features.orders && user) add("orders", "orders", cb(lbl(cfg, "orders", "📦 My orders"), "o"));
+  if (cfg.features.topup && user && (await topupReady(tenant))) add("topup", "r2", cb(lbl(cfg, "topup", "💳 Add balance"), "t"));
+  if (cfg.features.reset && user && tenant.id === OWNER_TENANT_ID && sarifConfigured()) add("reset", "r2", cb("🔐 Reset key", "r"));
   if (cfg.features.reseller && user && user.role === "user") {
     const o = await getStoreOptions(tenant.id);
-    if (o.upgradePrice >= 1) rows.push([mb(cfg, lbl(cfg, "reseller", "⭐ Become reseller"), "rs")]);
+    if (o.upgradePrice >= 1) add("reseller", "rs", cb(lbl(cfg, "reseller", "⭐ Become reseller"), "rs"));
   }
-  const r3: Btn[] = [];
-  if (cfg.howto && /^https?:\/\//i.test(cfg.howto)) r3.push({ text: lbl(cfg, "howto", "📘 How to use"), url: cfg.howto });
-  if (cfg.support) r3.push({ text: lbl(cfg, "support", "🆘 Support"), url: linkOf(cfg.support) });
-  if (r3.length) rows.push(r3);
-  if (cfg.channel) rows.push([{ text: lbl(cfg, "channel", "📢 Main channel"), url: linkOf(cfg.channel) }]);
-  if (cfg.fileChannel) rows.push([{ text: lbl(cfg, "files", "📁 File channel"), url: linkOf(cfg.fileChannel) }]);
-  const r4: Btn[] = [];
-  if (cfg.website) r4.push(user ? cb(lbl(cfg, "signout", "🚪 Sign out"), "out") : cb(lbl(cfg, "signin", "🔑 Sign in"), "in"));
-  if (cfg.website && ctx.site) r4.push({ text: lbl(cfg, "website", "🌐 Website"), url: ctx.site });
-  if (r4.length) rows.push(r4);
+  if (cfg.howto && /^https?:\/\//i.test(cfg.howto)) add("howto", "r3", { text: lbl(cfg, "howto", "📘 How to use"), url: cfg.howto });
+  if (cfg.support) add("support", "r3", { text: lbl(cfg, "support", "🆘 Support"), url: linkOf(cfg.support) });
+  if (cfg.channel) add("channel", "ch", { text: lbl(cfg, "channel", "📢 Main channel"), url: linkOf(cfg.channel) });
+  if (cfg.fileChannel) add("files", "fc", { text: lbl(cfg, "files", "📁 File channel"), url: linkOf(cfg.fileChannel) });
+  if (cfg.website) add("signin", "r4", user ? cb(lbl(cfg, "signout", "🚪 Sign out"), "out") : cb(lbl(cfg, "signin", "🔑 Sign in"), "in"));
+  if (cfg.website && ctx.site) add("website", "r4", { text: lbl(cfg, "website", "🌐 Website"), url: ctx.site });
+  const rows: Btn[][] = [];
+  if (!cfg.order.length && !cfg.layout) {
+    // classic arrangement
+    let last = "";
+    for (const it of items) { if (it.g !== last || !rows.length) rows.push([]); rows[rows.length - 1].push(it.b); last = it.g; }
+  } else {
+    // the store's own order + buttons per row
+    const pos = (k: string, i: number) => { const x = cfg.order.indexOf(k); return x === -1 ? 1000 + i : x; };
+    const sorted = items.map((it, i) => ({ it, p: pos(it.k, i) })).sort((a, b) => a.p - b.p).map((x) => x.it);
+    const cols = Number(cfg.layout) || 2;
+    for (let i = 0; i < sorted.length; i += cols) rows.push(sorted.slice(i, i + cols).map((x) => x.b));
+  }
   rows.push([cb("🈯 Language", "lg")]);
   if (ctx.isOwner) rows.push([cb("🛠 Admin control", "ad")]);
   await say(ctx, head, rows);
@@ -614,7 +638,7 @@ const PHONE_KEY = (chat: number) => `shopbot_phone:${chat}`;
 async function askPhone(ctx: Ctx) {
   await tgApi(ctx.cfg.token, "sendMessage", {
     chat_id: ctx.chatId, parse_mode: "HTML",
-    text: `✦ ━━ <b>${esc(ctx.tenant.brandName || "Store")}</b> ━━ ✦\n\n📱 To verify your account, please share your mobile number.\n\nTap <b>Share my number</b> below. It stays private with the store and is used only for support.`,
+    text: `✦ ━━ <b>${esc(sname(ctx))}</b> ━━ ✦\n\n📱 To verify your account, please share your mobile number.\n\nTap <b>Share my number</b> below. It stays private with the store and is used only for support.`,
     reply_markup: { keyboard: [[{ text: "📱 Share my number", request_contact: true }]], resize_keyboard: true, one_time_keyboard: false },
   });
 }

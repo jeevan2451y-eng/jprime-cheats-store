@@ -19,6 +19,14 @@ export default function ShopBotManager() {
   const [website, setWebsite] = useState(true);
   const [maint, setMaint] = useState(false);
   const [color, setColor] = useState("");
+  const ROWS = [["shop", "🛍 Store"], ["profile", "👤 Profile"], ["orders", "📦 My orders"], ["topup", "💳 Add balance"], ["reset", "🔐 Reset key"], ["reseller", "⭐ Become reseller"], ["howto", "📘 How to use"], ["support", "🆘 Support"], ["channel", "📢 Main channel"], ["files", "📁 File channel"], ["signin", "🔑 Sign in / Sign out"], ["website", "🌐 Website"]] as [string, string][];
+  const [storeName, setStoreName] = useState("");
+  const [colors, setColors] = useState<Record<string, string>>({});
+  const [order, setOrder] = useState<string[]>(ROWS.map(([k]) => k));
+  const [layout, setLayout] = useState("");
+  const [touched, setTouched] = useState(false);
+  const move = (k: string, d: number) => { const i = order.indexOf(k), j = i + d; if (i < 0 || j < 0 || j >= order.length) return; const o = [...order]; [o[i], o[j]] = [o[j], o[i]]; setOrder(o); setTouched(true); };
+  const dot: Record<string, string> = { "": "bg-slate-500", plain: "bg-slate-200", primary: "bg-sky-500", success: "bg-emerald-500", danger: "bg-rose-500" };
   const [code, setCode] = useState("");
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [hideMaint, setHideMaint] = useState(false);
@@ -34,7 +42,7 @@ export default function ShopBotManager() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  function apply(j: any) { setV(j); setWelcome(j.welcome || ""); setSupport(j.support || ""); setHowto(j.howto || ""); setChannel(j.channel || ""); setFileChannel(j.fileChannel || ""); setLabels(j.labels || {}); setWebsite(j.website !== false); setMaint(j.maintenance === true); setColor(j.buttonColor || ""); setTexts({ welcome: j.welcome || "", ...(j.texts || {}) }); setAskPhone(j.askPhone !== false); setF(j.features); setPrice(String(j.upgradePrice ?? "")); }
+  function apply(j: any) { setV(j); setWelcome(j.welcome || ""); setSupport(j.support || ""); setHowto(j.howto || ""); setChannel(j.channel || ""); setFileChannel(j.fileChannel || ""); setLabels(j.labels || {}); setWebsite(j.website !== false); setMaint(j.maintenance === true); setColor(j.buttonColor || ""); setStoreName(j.storeName || ""); setColors(j.colors || {}); setLayout(j.layout || ""); setTouched(Array.isArray(j.order) && j.order.length > 0); setOrder(Array.isArray(j.order) && j.order.length ? [...j.order, ...ROWS.map(([k]) => k).filter((k) => !j.order.includes(k))] : ROWS.map(([k]) => k)); setTexts({ welcome: j.welcome || "", ...(j.texts || {}) }); setAskPhone(j.askPhone !== false); setF(j.features); setPrice(String(j.upgradePrice ?? "")); }
   useEffect(() => { fetch("/api/admin/shop-bot", { cache: "no-store" }).then((r) => r.json()).then((j) => j.success && apply(j)).catch(() => {}); }, []);
 
   async function call(body: any, ok: string) {
@@ -108,6 +116,10 @@ export default function ShopBotManager() {
 
       <div className="space-y-3 rounded-xl border border-slate-800 p-3">
         <div className="text-sm font-bold text-white">Bot control</div>
+        <label className="block text-sm text-slate-200">
+          <span className="mb-1 block font-bold">Bot store name (the title at the top of every bot message)</span>
+          <input value={storeName} maxLength={30} onChange={(e) => setStoreName(e.target.value.replace(/[<>&]/g, ""))} placeholder={v?.brandName || "Your store name"} className={field} />
+        </label>
         <div className="space-y-3 rounded-lg border border-slate-800 p-2">
           <div className="text-xs text-slate-400">Bot texts. Each box already holds the ready-made text. Edit it, or press Reset to go back to the default. <code>{"{price}"}</code> <code>{"{balance}"}</code> <code>{"{section}"}</code> are filled in automatically.</div>
           {([["welcome", "Welcome text (first screen)"], ["sections", "Sections screen"], ["products", "Product list screen"], ["reseller", "Reseller screen (price shows only here)"], ["topup", "Add balance screen"], ["profile", "Profile title"]] as [string, string][]).map(([k, label]) => (
@@ -144,6 +156,35 @@ export default function ShopBotManager() {
           </div>
           <div className="mt-1 text-xs text-slate-400">Colour of your main menu buttons in the bot. Each bot can have its own colour.</div>
         </div>
+
+        <details className="rounded-lg border border-slate-800 p-2">
+          <summary className="cursor-pointer text-sm text-slate-200">Button order, colour and alignment</summary>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-300">
+            <span>Buttons per row:</span>
+            {([["", "Classic"], ["1", "1"], ["2", "2"], ["3", "3"]] as [string, string][]).map(([k, n]) => (
+              <button key={k} type="button" onClick={() => setLayout(k)} className={`rounded-lg border px-3 py-1 ${layout === k ? "border-indigo-400 bg-indigo-500/20 text-white" : "border-slate-700"}`}>{n}</button>
+            ))}
+          </div>
+          <div className="mt-2 space-y-1.5">
+            {order.map((k, i) => { const d = ROWS.find(([x]) => x === k)?.[1] || k; return (
+              <div key={k} className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/50 px-2 py-1.5">
+                <div className="flex flex-col">
+                  <button type="button" disabled={i === 0} onClick={() => move(k, -1)} aria-label="Move up" className="h-4 w-6 text-[10px] leading-none text-slate-300 disabled:opacity-30">▲</button>
+                  <button type="button" disabled={i === order.length - 1} onClick={() => move(k, 1)} aria-label="Move down" className="h-4 w-6 text-[10px] leading-none text-slate-300 disabled:opacity-30">▼</button>
+                </div>
+                <span className="min-w-0 flex-1 truncate text-sm text-slate-200">{(labels[k] || d)}</span>
+                <span className={`h-4 w-4 shrink-0 rounded ${dot[colors[k] ?? ""]}`} />
+                <select value={colors[k] ?? ""} onChange={(e) => { const n = { ...colors }; if (e.target.value) n[k] = e.target.value; else delete n[k]; setColors(n); }} className="rounded-md border border-slate-700 bg-slate-950 px-1.5 py-1 text-xs text-slate-200">
+                  <option value="">Default</option><option value="plain">Transparent</option><option value="primary">Blue</option><option value="success">Green</option><option value="danger">Red</option>
+                </select>
+              </div>
+            ); })}
+          </div>
+          <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-400">
+            <span>Use ▲ ▼ to move a button. Pick 1, 2 or 3 per row. &quot;Classic&quot; keeps the original look.</span>
+            <button type="button" onClick={() => { setOrder(ROWS.map(([k]) => k)); setColors({}); setLayout(""); setTouched(false); }} className="shrink-0 rounded-md border border-slate-700 px-2 py-1 text-slate-200">Reset</button>
+          </div>
+        </details>
         <label className="flex items-start gap-2 text-sm text-slate-200 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2">
           <input type="checkbox" className="mt-1" checked={maint} onChange={(e) => setMaint(e.target.checked)} />
           <span><b>Bot maintenance</b><br /><span className="text-xs text-slate-400">ON: every customer sees "Bot under maintenance, please wait" with your support username. Your website is not affected.</span></span>
@@ -163,7 +204,7 @@ export default function ShopBotManager() {
             <span className="text-xs text-slate-400">(same price as your website upgrade)</span>
           </div>
         )}
-        <button disabled={busy} onClick={() => call({ action: "save", welcome: texts.welcome ?? welcome, texts, support, howto, channel, fileChannel, labels, maintenance: maint, buttonColor: color, askPhone, website, features: f, upgradePrice: f.reseller ? price : undefined }, "Saved.")} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Save bot control</button>
+        <button disabled={busy} onClick={() => call({ action: "save", welcome: texts.welcome ?? welcome, texts, support, howto, channel, fileChannel, labels, maintenance: maint, buttonColor: color, storeName, colors, layout, order: touched || layout ? order : [], askPhone, website, features: f, upgradePrice: f.reseller ? price : undefined }, "Saved.")} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Save bot control</button>
       </div>
 
       {(v.connected || v.botUsername) && (
