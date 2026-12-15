@@ -11,11 +11,12 @@ export default function SarifManager() {
   const [apiId, setApiId] = useState("");
   const [key, setKey] = useState("");
   const [password, setPassword] = useState("");
+  const [pub, setPub] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   async function load() {
-    try { const j = await (await fetch("/api/admin/sarif", { cache: "no-store" })).json(); if (j.success) { setV(j); if (!apiId && j.reset?.apis?.[0]) setApiId(j.reset.apis[0].id); } } catch {}
+    try { const j = await (await fetch("/api/admin/sarif", { cache: "no-store" })).json(); if (j.success) { setV(j); setPub(Object.fromEntries((j.publicItems ?? []).map((x: any) => [x.id, x.label]))); if (!apiId && j.reset?.apis?.[0]) setApiId(j.reset.apis[0].id); } } catch {}
   }
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
@@ -26,6 +27,16 @@ export default function SarifManager() {
       const extra = j.data && action === "details" ? " " + JSON.stringify(j.data).slice(0, 400) : "";
       setMsg(j.success ? { ok: true, text: `${j.message || "Done"}${extra}${j.used != null ? ` (used ${j.used}/${j.limit})` : ""}` } : { ok: false, text: j.error || "Failed." });
       if (j.success) load();
+    } catch { setMsg({ ok: false, text: "Network error." }); }
+    setBusy(false);
+  }
+
+  async function savePublic() {
+    setBusy(true); setMsg(null);
+    const items = Object.entries(pub).map(([id, label]) => ({ id, label }));
+    try {
+      const j = await (await fetch("/api/admin/sarif", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "public_save", items }) })).json();
+      setMsg(j.success ? { ok: true, text: "Saved. Customers see only ticked products." } : { ok: false, text: j.error || "Failed." });
     } catch { setMsg({ ok: false, text: "Network error." }); }
     setBusy(false);
   }
@@ -57,6 +68,17 @@ export default function SarifManager() {
           </div>
         </>
       )}
+      <h3 className="text-sm font-bold text-white">Public key reset (website + bot)</h3>
+      <p className="text-xs text-slate-400">Tick the products customers can reset. Edit the name customers see (supplier name is never shown). Page: /key-reset</p>
+      <div className="space-y-2">
+        {apis.filter((a) => !a.requires_password).map((a) => (
+          <div key={a.id} className="flex items-center gap-2">
+            <input type="checkbox" checked={a.id in pub} onChange={(e) => setPub((p) => { const n = { ...p }; if (e.target.checked) n[a.id] = a.name; else delete n[a.id]; return n; })} className="h-4 w-4" />
+            <input disabled={!(a.id in pub)} value={pub[a.id] ?? a.name} onChange={(e) => setPub((p) => ({ ...p, [a.id]: e.target.value }))} className={field} />
+          </div>
+        ))}
+        <button disabled={busy} onClick={savePublic} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Save public reset</button>
+      </div>
       {msg && <div className={`rounded-lg border px-3 py-2 text-xs break-words ${msg.ok ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-red-500/30 bg-red-500/10 text-red-300"}`}>{msg.text}</div>}
     </div>
   );

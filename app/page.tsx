@@ -20,6 +20,7 @@ import { ResellerJoinPopup } from "@/components/reseller-join-popup";
 import { Navbar } from "@/components/navbar";
 import { RecentActivity } from "@/components/recent-activity";
 import { Hero } from "@/components/hero";
+import { KeyResetLink } from "@/components/key-reset-link";
 import { SeasonScene } from "@/components/season-scene";
 import { useBrand } from "@/components/brand-provider";
 import { GuildGloryCard } from "@/components/guild-glory-card";
@@ -248,6 +249,7 @@ export default function Home() {
           {/* Hero Banner Section */}
           <Hero onScrollToProducts={scrollToProducts} />
           <SeasonScene onShop={scrollToProducts} />
+          <KeyResetLink />
 
           {/* Product catalog */}
           <section

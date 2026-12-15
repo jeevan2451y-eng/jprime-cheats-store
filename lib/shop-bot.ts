@@ -18,6 +18,7 @@ import { isVipUser, loadVipRole, saveVipRole } from "@/lib/vip-role";
 import { createGatewayOrder, gatewayNeedsUtr, getActiveGatewayId, getGatewayConfig, isAmountAcceptable, normalizeBankReference, resolveGatewayId, tenantGatewayReady, verifyGatewayPayment } from "@/lib/payment-gateway";
 import { getStoreOptions } from "@/lib/store-options";
 import { upgradeToReseller } from "@/lib/upgrade-reseller";
+import { loadResetItems, publicMsg } from "@/lib/key-reset";
 import { sarifConfigured, sarifReset, sarifResetApis } from "@/lib/sarif";
 
 export type BotFeatures = { shop: boolean; orders: boolean; topup: boolean; reset: boolean; reseller: boolean; vip: boolean };
@@ -499,7 +500,8 @@ async function resetList(ctx: Ctx) {
   if (!ctx.user || !ctx.cfg.features.reset || ctx.tenant.id !== OWNER_TENANT_ID || !sarifConfigured()) return home(ctx);
   const r = await sarifResetApis();
   if (!r.ok) return say(ctx, "Key reset is not available right now.", [[cb("‹ Menu", "h")]]);
-  const apis = r.apis.filter((a) => !a.requires_password && a.actions.includes("reset"));
+  const pubItems = await loadResetItems(ctx.tenant.id);
+  const apis = r.apis.filter((a) => !a.requires_password && a.actions.includes("reset") && pubItems.some((p) => p.id === a.id)).map((a) => ({ ...a, name: pubItems.find((p) => p.id === a.id)!.label }));
   if (!apis.length) return say(ctx, "Key reset is not available right now.", [[cb("‹ Menu", "h")]]);
   const rows: Btn[][] = [];
   for (let i = 0; i < apis.length; i += 2) rows.push(apis.slice(i, i + 2).map((a, k) => cb(a.name.slice(0, 28), `rk:${i + k}`)));
@@ -866,7 +868,8 @@ export async function handleBotUpdate(tenant: Tenant, cfg: BotConfig, update: an
       case "rk": {
         if (!user || !cfg.features.reset || tenant.id !== OWNER_TENANT_ID) return home(ctx);
         const r = await sarifResetApis();
-        const apis = r.ok ? r.apis.filter((a) => !a.requires_password && a.actions.includes("reset")) : [];
+        const pubItems = await loadResetItems(tenant.id);
+        const apis = r.ok ? r.apis.filter((a) => !a.requires_password && a.actions.includes("reset") && pubItems.some((p) => p.id === a.id)).map((a) => ({ ...a, name: pubItems.find((p) => p.id === a.id)!.label })) : [];
         const a = apis[n(1)];
         if (!a) return resetList(ctx);
         await setState(tenant.id, chatId, { step: "reset_key", api_id: a.id, name: a.name });
@@ -917,8 +920,9 @@ export async function handleBotUpdate(tenant: Tenant, cfg: BotConfig, update: an
     if (used >= 2) return say(ctx, "You reached today's reset limit. Try tomorrow.", [[cb("‹ Menu", "h")]]);
     if (text.length > 300) return say(ctx, "That key looks wrong.", [[cb("‹ Menu", "h")]]);
     await writeSetting(tenant.id, ck, { n: used + 1 });
+    if (!(await loadResetItems(tenant.id)).some((p) => p.id === String(st.api_id))) return say(ctx, "Reset is not available for this product.", [[cb("‹ Menu", "h")]]);
     const r = await sarifReset({ api_id: String(st.api_id), key: text });
-    return say(ctx, r.ok ? `✅ ${esc(r.message)}` : `❌ ${esc(r.error)}`, [[cb("‹ Menu", "h")]]);
+    return say(ctx, r.ok ? `✅ ${esc(publicMsg(r.message))}` : `❌ ${esc(publicMsg(r.error))}`, [[cb("‹ Menu", "h")]]);
   }
   return home({ ...ctx, msgId: null });
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimit, requireAdmin } from "@/lib/auth";
 import { OWNER_TENANT_ID } from "@/lib/tenant";
+import { loadResetItems, saveResetItems } from "@/lib/key-reset";
 import { sarifBalance, sarifConfigured, sarifReset, sarifResetApis } from "@/lib/sarif";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,7 @@ export async function GET(request: NextRequest) {
     balanceError: bal.ok ? null : bal.error,
     reset: apis.ok ? apis : null,
     resetError: apis.ok ? null : apis.error,
+    publicItems: await loadResetItems(auth.tenant.id),
   }, { headers: NO_STORE });
 }
 
@@ -32,6 +34,11 @@ export async function POST(request: NextRequest) {
   const b = await request.json().catch(() => ({}));
   const api_id = String(b?.api_id ?? "").trim().slice(0, 80);
   const key = String(b?.key ?? "").trim().slice(0, 300);
+  if (b?.action === "public_save") {
+    const items = Array.isArray(b?.items) ? b.items.map((x: any) => ({ id: String(x?.id ?? ""), label: String(x?.label ?? "") })) : [];
+    await saveResetItems(auth.tenant.id, items);
+    return NextResponse.json({ success: true }, { headers: NO_STORE });
+  }
   const action = String(b?.action ?? "reset");
   const password = b?.password ? String(b.password).slice(0, 200) : undefined;
   if (!api_id) return fail("Choose the product.");
