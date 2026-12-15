@@ -22,6 +22,7 @@ export const DESIGNS = [
 /** PRIVATE designs: only the OWNER's main website can use them. They are never in the list a store can pick, never saved for another store (see store-options.ts), and never copied to a sub-store. */
 export const PRIVATE_DESIGNS = [
   { id: "bloom", name: "Cobalt Bloom (private: only my main website)", blurb: "Midnight black + electric cobalt, serif italic headline, thin small-caps menu, a glowing blue flower. Login, wallet, QR and profile match." },
+  { id: "frostfall", name: "Frostfall Christmas (private: only my main website)", blurb: "Christmas night village: centered logo + split menu, snowy hills hero with live countdown, red ribbon tabs, gift feature cards, falling snow." },
 ] as const;
 /** What the OWNER can choose for the main website. */
 export const OWNER_DESIGNS = [...DESIGNS, ...PRIVATE_DESIGNS];
