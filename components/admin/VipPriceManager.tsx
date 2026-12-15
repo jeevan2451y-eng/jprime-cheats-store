@@ -114,6 +114,19 @@ export default function VipPriceManager({ resellers }: { resellers: ResellerOpti
           })
           .filter((p: CatalogProduct) => p.name && p.prices.length > 0);
 
+        // The Pricing tab edits LIVE prices (database). Show those, not only the catalog defaults.
+        try {
+          const pb = await adminRequest("/api/admin/price-book");
+          const live = new Map<string, { retail: number; reseller: number | null }>();
+          for (const r of Array.isArray(pb?.rows) ? pb.rows : []) live.set(`${String(r.product_name).trim()}::${String(r.duration).trim()}`, { retail: Number(r.retail), reseller: r.reseller != null ? Number(r.reseller) : null });
+          for (const p of list) for (const t of p.prices) {
+            const l = live.get(`${p.name.trim()}::${t.duration.trim()}`);
+            if (!l) continue;
+            if (l.reseller != null && l.reseller > 0) t.resellerPrice = String(l.reseller);
+            if (Number.isFinite(l.retail) && l.retail > 0) t.priceINR = String(l.retail);
+          }
+        } catch { /* keep catalog prices */ }
+
         if (!cancelled) setProducts(list);
       } catch (err: any) {
         if (!cancelled) setError(err?.message || "Failed to load products.");

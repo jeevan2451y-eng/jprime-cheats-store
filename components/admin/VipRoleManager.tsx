@@ -35,6 +35,11 @@ export default function VipRoleManager({ resellers }: { resellers: { username: s
     call("/api/admin/vip-role").then((j) => { setUsers(j.users || []); setPrices(j.prices || {}); setPrivUsers(j.privateUsers || []); }).catch((e) => setMsg({ ok: false, text: e.message }));
     call("/api/admin/catalog").then((j) => {
       setProducts((j.products || []).map((r: any) => ({ name: String(r?.data?.name || r?.name || ""), tiers: Array.isArray(r?.data?.prices) ? r.data.prices.map((t: any) => ({ duration: String(t?.duration || ""), reseller: num(t?.resellerPrice) })) : [] })).filter((p: Prod) => p.name && p.tiers.length));
+      return call("/api/admin/price-book").then((pb) => {
+        const live = new Map<string, number>();
+        for (const r of Array.isArray(pb?.rows) ? pb.rows : []) if (r.reseller != null && Number(r.reseller) > 0) live.set(`${String(r.product_name).trim()}::${String(r.duration).trim()}`, Number(r.reseller));
+        setProducts((cur) => cur.map((p) => ({ ...p, tiers: p.tiers.map((t) => ({ ...t, reseller: live.get(`${p.name.trim()}::${t.duration.trim()}`) ?? t.reseller })) })));
+      });
     }).catch(() => {});
   }, []);
 
