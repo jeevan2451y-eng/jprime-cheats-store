@@ -18,11 +18,23 @@ async function resellerNames(tenantId: string): Promise<string[]> {
   return names;
 }
 
+/** Usernames that have at least one private price (for the overview counts). */
+async function privateUsernames(tenantId: string): Promise<string[]> {
+  const set = new Set<string>();
+  for (let page = 0; page < 40; page += 1) {
+    const { data, error } = await tdb(tenantId).from("reseller_price_overrides").select("username").order("username", { ascending: true }).range(page * 1000, page * 1000 + 999);
+    if (error) break;
+    for (const r of (data || []) as any[]) set.add(String(r.username));
+    if ((data || []).length < 1000) break;
+  }
+  return Array.from(set);
+}
+
 export async function GET(request: NextRequest) {
   const auth = await requireTenantAdmin(request);
   if (!auth.ok) return auth.response;
   const v = await loadVipRole(auth.tenant.id);
-  return NextResponse.json({ success: true, users: v.users, prices: v.prices }, { headers: NO_STORE });
+  return NextResponse.json({ success: true, users: v.users, prices: v.prices, privateUsers: await privateUsernames(auth.tenant.id) }, { headers: NO_STORE });
 }
 
 /** { action: "add"|"remove", usernames: string[] | "ALL" }  or  { action: "prices", prices: { "product::duration": number|null } } */
@@ -64,8 +76,37 @@ export async function POST(request: NextRequest) {
         const gone = new Set(names);
         v.users = v.users.filter((u) => !gone.has(u));
       }
-      const del = everyone ? await db.from("reseller_price_overrides").delete().not("username", "is", null) : await db.from("reseller_price_overrides").delete().in("username", names);
+      // optional: only these products (clear_private). Without it, every private price of the sellers goes.
+      const prods: string[] = action === "clear_private" && Array.isArray(b?.products) ? b.products.map((n: any) => String(n ?? "").trim()).filter(Boolean).slice(0, 200) : [];
+      let q: any = db.from("reseller_price_overrides").delete();
+      q = everyone ? q.not("username", "is", null) : q.in("username", names);
+      if (prods.length) q = q.in("product_name", prods);
+      const del = await q;
       if (del.error) return fail("Could not delete the private prices.", 500);
+    } else if (action === "assign_private") {
+      // give the ticked sellers a private price for ONE product: { usernames, product, prices: { duration: number } }
+      const names: string[] = Array.isArray(b?.usernames) ? Array.from(new Set(b.usernames.map((n: any) => String(n ?? "").trim()).filter(Boolean))) as string[] : [];
+      const product = String(b?.product ?? "").trim();
+      const input = b?.prices && typeof b.prices === "object" ? b.prices : {};
+      if (!names.length) return fail("Tick at least one seller.");
+      if (names.length > 300) return fail("Choose at most 300 sellers at a time.");
+      if (!product) return fail("Choose a product.");
+      const ok = new Set(await resellerNames(tenantId));
+      const bad = names.filter((n) => !ok.has(n));
+      if (bad.length) return fail(`Not a reseller: ${bad.slice(0, 5).join(", ")}`);
+      const now = new Date().toISOString();
+      const rows: any[] = [];
+      for (const [duration, raw] of Object.entries(input)) {
+        if (raw === null || raw === "" || raw === undefined) continue;
+        const n = Number(raw);
+        if (!duration || duration.length > 100 || !Number.isFinite(n) || n <= 0 || n > 10_000_000) return fail("Enter a valid private price.");
+        for (const username of names) rows.push({ username, product_name: product, duration, reseller_price: round2(n), updated_at: now });
+      }
+      if (!rows.length) return fail("Type at least one private price.");
+      for (let i = 0; i < rows.length; i += 500) {
+        const { error } = await tdb(tenantId).from("reseller_price_overrides").upsert(rows.slice(i, i + 500), { onConflict: "tenant_id,username,product_name,duration" });
+        if (error) return fail("Could not save the private prices.", 500);
+      }
     } else if (action === "prices") {
       const input = b?.prices && typeof b.prices === "object" ? b.prices : null;
       if (!input) return fail("Nothing to save.");
@@ -81,5 +122,5 @@ export async function POST(request: NextRequest) {
 
   const saved = await saveVipRole(tenantId, v);
   if (saved.error) return fail("Could not save.", 500);
-  return NextResponse.json({ success: true, users: v.users, prices: v.prices }, { headers: NO_STORE });
+  return NextResponse.json({ success: true, users: v.users, prices: v.prices, privateUsers: await privateUsernames(tenantId) }, { headers: NO_STORE });
 }
