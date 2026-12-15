@@ -677,6 +677,15 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
     });
   }
 
+  function moveDuration(index: number, dir: -1 | 1) {
+    if (!selected) return;
+    const j = index + dir;
+    if (j < 0 || j >= selected.prices.length) return;
+    const prices = [...selected.prices];
+    [prices[index], prices[j]] = [prices[j], prices[index]];
+    setSelected({ ...selected, prices });
+  }
+
   function removeDuration(index: number) {
     if (!selected) return;
 
@@ -1310,8 +1319,16 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
 
                         <div className="flex items-center justify-between mb-4">
 
-                          <h5 className="font-bold">
+                          <h5 className="font-bold flex items-center gap-2">
                             Duration #{index + 1}
+                            <span className="flex items-center gap-1">
+                              <button type="button" disabled={index === 0} onClick={() => moveDuration(index, -1)} aria-label="Move duration up" className="rounded-md border border-zinc-700 p-1 text-zinc-300 disabled:opacity-30">
+                                <ChevronUp className="w-4 h-4" />
+                              </button>
+                              <button type="button" disabled={index === selected.prices.length - 1} onClick={() => moveDuration(index, 1)} aria-label="Move duration down" className="rounded-md border border-zinc-700 p-1 text-zinc-300 disabled:opacity-30">
+                                <ChevronDown className="w-4 h-4" />
+                              </button>
+                            </span>
                           </h5>
 
                           <button

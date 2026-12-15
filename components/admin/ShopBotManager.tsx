@@ -19,7 +19,9 @@ export default function ShopBotManager() {
   const [website, setWebsite] = useState(true);
   const [maint, setMaint] = useState(false);
   const [color, setColor] = useState("");
-  const ROWS = [["shop", "🛍 Store"], ["profile", "👤 Profile"], ["orders", "📦 My orders"], ["topup", "💳 Add balance"], ["reset", "🔐 Reset key"], ["reseller", "⭐ Become reseller"], ["howto", "📘 How to use"], ["support", "🆘 Support"], ["channel", "📢 Main channel"], ["files", "📁 File channel"], ["signin", "🔑 Sign in / Sign out"], ["website", "🌐 Website"]] as [string, string][];
+  const [vipPrice, setVipPrice] = useState("");
+  const [bp, setBp] = useState<Record<string, string>>({});
+  const ROWS = [["shop", "🛍 Store"], ["profile", "👤 Profile"], ["orders", "📦 My orders"], ["topup", "💳 Add balance"], ["reset", "🔐 Reset key"], ["reseller", "⭐ Become reseller"], ["vip", "👑 Upgrade to VIP seller"], ["howto", "📘 How to use"], ["support", "🆘 Support"], ["channel", "📢 Main channel"], ["files", "📁 File channel"], ["signin", "🔑 Sign in / Sign out"], ["website", "🌐 Website"]] as [string, string][];
   const [storeName, setStoreName] = useState("");
   const [colors, setColors] = useState<Record<string, string>>({});
   const [order, setOrder] = useState<string[]>(ROWS.map(([k]) => k));
@@ -35,14 +37,14 @@ export default function ShopBotManager() {
   const [hid, setHid] = useState<Set<string>>(new Set());
   const [emo, setEmo] = useState<Record<string, string>>({});
   const [price, setPrice] = useState("");
-  const [f, setF] = useState({ shop: true, orders: true, topup: true, reset: false, reseller: false });
+  const [f, setF] = useState({ shop: true, orders: true, topup: true, reset: false, reseller: false, vip: false });
   const [users, setUsers] = useState<any[] | null>(null);
   const [open, setOpen] = useState("");
   const [ledger, setLedger] = useState<any[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  function apply(j: any) { setV(j); setWelcome(j.welcome || ""); setSupport(j.support || ""); setHowto(j.howto || ""); setChannel(j.channel || ""); setFileChannel(j.fileChannel || ""); setLabels(j.labels || {}); setWebsite(j.website !== false); setMaint(j.maintenance === true); setColor(j.buttonColor || ""); setStoreName(j.storeName || ""); setColors(j.colors || {}); setLayout(j.layout || ""); setTouched(Array.isArray(j.order) && j.order.length > 0); setOrder(Array.isArray(j.order) && j.order.length ? [...j.order, ...ROWS.map(([k]) => k).filter((k) => !j.order.includes(k))] : ROWS.map(([k]) => k)); setTexts({ welcome: j.welcome || "", ...(j.texts || {}) }); setAskPhone(j.askPhone !== false); setF(j.features); setPrice(String(j.upgradePrice ?? "")); }
+  function apply(j: any) { setV(j); setWelcome(j.welcome || ""); setSupport(j.support || ""); setHowto(j.howto || ""); setChannel(j.channel || ""); setFileChannel(j.fileChannel || ""); setLabels(j.labels || {}); setWebsite(j.website !== false); setMaint(j.maintenance === true); setColor(j.buttonColor || ""); setStoreName(j.storeName || ""); setVipPrice(String(j.vipPrice || "")); setColors(j.colors || {}); setLayout(j.layout || ""); setTouched(Array.isArray(j.order) && j.order.length > 0); setOrder(Array.isArray(j.order) && j.order.length ? [...j.order, ...ROWS.map(([k]) => k).filter((k) => !j.order.includes(k))] : ROWS.map(([k]) => k)); setTexts({ welcome: j.welcome || "", ...(j.texts || {}) }); setAskPhone(j.askPhone !== false); setF(j.features); setPrice(String(j.upgradePrice ?? "")); }
   useEffect(() => { fetch("/api/admin/shop-bot", { cache: "no-store" }).then((r) => r.json()).then((j) => j.success && apply(j)).catch(() => {}); }, []);
 
   async function call(body: any, ok: string) {
@@ -65,12 +67,13 @@ export default function ShopBotManager() {
       const g = j.success ? j.groups : [];
       setGroups(g); setHideMaint(j.hideMaint === true); setHid(new Set(g.flatMap((x: any) => x.products.filter((p: any) => p.hidden).map((p: any) => p.name))));
       setEmo(Object.fromEntries(g.flatMap((x: any) => x.products.filter((p: any) => p.emoji).map((p: any) => [p.name, p.emoji]))));
+      setBp(Object.fromEntries(g.flatMap((x: any) => x.products.flatMap((p: any) => (p.tiers || []).filter((t: any) => t.bot != null).map((t: any) => [`${p.name}|${t.duration}`, String(t.bot)])))));
     } catch { setGroups([]); }
   }
   async function saveProducts() {
     setBusy(true); setMsg(null);
     try {
-      const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "products_save", hidden: [...hid], emoji: emo, hideMaint }) })).json();
+      const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "products_save", hidden: [...hid], emoji: emo, hideMaint, prices: bp }) })).json();
       setMsg(j.success ? { ok: true, text: "Bot products saved." } : { ok: false, text: j.error || "Failed." });
     } catch { setMsg({ ok: false, text: "Network error." }); }
     setBusy(false);
@@ -136,7 +139,7 @@ export default function ShopBotManager() {
         <details className="rounded-lg border border-slate-800 p-2">
           <summary className="cursor-pointer text-sm text-slate-200">Button names (leave empty for the default)</summary>
           <div className="mt-2 grid grid-cols-2 gap-2">
-            {([["shop", "🛍 Store"], ["profile", "👤 Profile"], ["orders", "📦 My orders"], ["topup", "💳 Add balance"], ["reseller", "⭐ Become reseller"], ["support", "🆘 Support"], ["howto", "📘 How to use"], ["channel", "📢 Main channel"], ["files", "📁 File channel"], ["signin", "🔑 Sign in"], ["signout", "🚪 Sign out"], ["website", "🌐 Website"]] as [string, string][]).map(([k, d]) => (
+            {([["shop", "🛍 Store"], ["profile", "👤 Profile"], ["orders", "📦 My orders"], ["topup", "💳 Add balance"], ["reseller", "⭐ Become reseller"], ["vip", "👑 Upgrade to VIP seller"], ["support", "🆘 Support"], ["howto", "📘 How to use"], ["channel", "📢 Main channel"], ["files", "📁 File channel"], ["signin", "🔑 Sign in"], ["signout", "🚪 Sign out"], ["website", "🌐 Website"]] as [string, string][]).map(([k, d]) => (
               <input key={k} value={labels[k] || ""} maxLength={24} onChange={(e) => setLabels({ ...labels, [k]: e.target.value })} placeholder={d} className={field} />
             ))}
           </div>
@@ -196,15 +199,22 @@ export default function ShopBotManager() {
           <Check k="orders" label="Purchase history (past keys)" />
           <Check k="topup" label="Add balance (your payment gateway, inside the bot)" />
           <Check k="reseller" label="Become reseller button" />
+          <Check k="vip" label="Upgrade to VIP seller button (resellers only)" />
           <Check k="reset" label="Key reset (uses the main Sarif account, limited per customer)" hide={!v.isOwner} />
         </div>
+        {f.vip && (
+          <div className="flex items-center gap-2 text-sm text-slate-200">VIP seller upgrade price ₹
+            <input value={vipPrice} onChange={(e) => setVipPrice(e.target.value.replace(/[^0-9]/g, ""))} className={`${field} w-28`} />
+            <span className="text-xs text-slate-400">(paid from the reseller&apos;s wallet; the button shows only to resellers who are not VIP yet)</span>
+          </div>
+        )}
         {f.reseller && (
           <div className="flex items-center gap-2 text-sm text-slate-200">Reseller upgrade price ₹
             <input value={price} onChange={(e) => setPrice(e.target.value.replace(/[^0-9]/g, ""))} className={`${field} w-28`} />
             <span className="text-xs text-slate-400">(same price as your website upgrade)</span>
           </div>
         )}
-        <button disabled={busy} onClick={() => call({ action: "save", welcome: texts.welcome ?? welcome, texts, support, howto, channel, fileChannel, labels, maintenance: maint, buttonColor: color, storeName, colors, layout, order: touched || layout ? order : [], askPhone, website, features: f, upgradePrice: f.reseller ? price : undefined }, "Saved.")} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Save bot control</button>
+        <button disabled={busy} onClick={() => call({ action: "save", welcome: texts.welcome ?? welcome, texts, support, howto, channel, fileChannel, labels, maintenance: maint, buttonColor: color, storeName, vipPrice, colors, layout, order: touched || layout ? order : [], askPhone, website, features: f, upgradePrice: f.reseller ? price : undefined }, "Saved.")} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Save bot control</button>
       </div>
 
       {(v.connected || v.botUsername) && (
@@ -238,10 +248,28 @@ export default function ShopBotManager() {
                   <input value={emo[p.name] || ""} onChange={(e) => setEmo({ ...emo, [p.name]: e.target.value })} placeholder="emoji or emoji ID" className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white outline-none" />
                   <label className="flex shrink-0 items-center gap-1"><input type="checkbox" checked={hid.has(p.name)} onChange={(e) => { const n = new Set(hid); e.target.checked ? n.add(p.name) : n.delete(p.name); setHid(n); }} />Hide</label>
                 </div>
+                {(p.tiers || []).length > 0 && (
+                  <div className="mt-2 space-y-1">
+                    {p.tiers.map((t: any) => (
+                      <div key={t.duration} className="flex items-center gap-2">
+                        <span className="min-w-0 flex-1 truncate">{t.duration}</span>
+                        <span className="shrink-0 text-slate-500">web ₹{t.web}</span>
+                        <input value={bp[`${p.name}|${t.duration}`] ?? ""} onChange={(e) => setBp({ ...bp, [`${p.name}|${t.duration}`]: e.target.value.replace(/[^0-9.]/g, "") })} inputMode="decimal" placeholder="bot ₹" className="w-20 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-right text-xs text-white outline-none" />
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>
         ))}
+        {groups && groups.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <button type="button" onClick={() => setBp(Object.fromEntries(groups.flatMap((g: any) => g.products.flatMap((p: any) => (p.tiers || []).map((t: any) => [`${p.name}|${t.duration}`, String(t.web)])))))} className="rounded-lg border border-slate-600 px-3 py-1.5 text-slate-200">Copy website price for all products</button>
+            <button type="button" onClick={() => setBp({})} className="rounded-lg border border-slate-600 px-3 py-1.5 text-slate-200">Clear bot prices (follow the website)</button>
+            <span className="text-slate-500">Empty bot ₹ = same as the website. Bot prices apply to normal customers; resellers and VIP keep their own prices. Press Save bot products.</span>
+          </div>
+        )}
         {groups && groups.length > 0 && <button disabled={busy} onClick={saveProducts} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Save bot products</button>}
       </div>
 

@@ -14,17 +14,18 @@ import { releaseProduct } from "@/lib/release-product";
 import { sendTelegramPurchase } from "@/lib/telegram";
 import { isResellerRole } from "@/lib/roles";
 import { acquire, creditWallet, debitWallet, finalizeDeposit, getBalance, logWalletTransaction, release } from "@/lib/wallet";
+import { isVipUser, loadVipRole, saveVipRole } from "@/lib/vip-role";
 import { createGatewayOrder, gatewayNeedsUtr, getActiveGatewayId, getGatewayConfig, isAmountAcceptable, normalizeBankReference, resolveGatewayId, tenantGatewayReady, verifyGatewayPayment } from "@/lib/payment-gateway";
 import { getStoreOptions } from "@/lib/store-options";
 import { upgradeToReseller } from "@/lib/upgrade-reseller";
 import { sarifConfigured, sarifReset, sarifResetApis } from "@/lib/sarif";
 
-export type BotFeatures = { shop: boolean; orders: boolean; topup: boolean; reset: boolean; reseller: boolean };
-export type BotConfig = { enabled: boolean; token: string; secret: string; botUsername: string; welcome: string; support: string; howto: string; channel: string; fileChannel: string; labels: Record<string, string>; texts: Record<string, string>; maintenance: boolean; askPhone: boolean; buttonColor: string; storeName: string; colors: Record<string, string>; order: string[]; layout: string; website: boolean; features: BotFeatures };
-export const LABEL_KEYS = ["shop", "topup", "profile", "orders", "reseller", "support", "howto", "signin", "signout", "website", "channel", "files"] as const;
+export type BotFeatures = { shop: boolean; orders: boolean; topup: boolean; reset: boolean; reseller: boolean; vip: boolean };
+export type BotConfig = { enabled: boolean; token: string; secret: string; botUsername: string; welcome: string; support: string; howto: string; channel: string; fileChannel: string; labels: Record<string, string>; texts: Record<string, string>; maintenance: boolean; askPhone: boolean; buttonColor: string; vipPrice: number; storeName: string; colors: Record<string, string>; order: string[]; layout: string; website: boolean; features: BotFeatures };
+export const LABEL_KEYS = ["vip", "shop", "topup", "profile", "orders", "reseller", "support", "howto", "signin", "signout", "website", "channel", "files"] as const;
 export const cleanLabels = (v: any): Record<string, string> => { const o: Record<string, string> = {}; for (const k of LABEL_KEYS) { const t = String(v?.[k] ?? "").replace(/[\u0000-\u001f<>&]/g, "").trim().slice(0, 24); if (t) o[k] = t; } return o; };
 /** Main-menu buttons the store can re-order and colour. "signin" also stands for Sign out. */
-export const ORDER_KEYS = ["shop", "profile", "orders", "topup", "reset", "reseller", "howto", "support", "channel", "files", "signin", "website"] as const;
+export const ORDER_KEYS = ["shop", "profile", "orders", "topup", "reset", "reseller", "vip", "howto", "support", "channel", "files", "signin", "website"] as const;
 const COLORS = ["primary", "success", "danger", "plain"];
 export const cleanColors = (v: any): Record<string, string> => { const o: Record<string, string> = {}; for (const k of ORDER_KEYS) { const t = String(v?.[k] ?? ""); if (COLORS.includes(t)) o[k] = t; } return o; };
 export const cleanOrder = (v: any): string[] => (Array.isArray(v) ? Array.from(new Set(v.map((x) => String(x)).filter((x) => (ORDER_KEYS as readonly string[]).includes(x)))) : []);
@@ -32,7 +33,7 @@ export const cleanLayout = (v: any): string => (["1", "2", "3"].includes(String(
 export const cleanStoreName = (v: any): string => String(v ?? "").replace(/[\u0000-\u001f<>&]/g, "").trim().slice(0, 30);
 const lbl = (c: BotConfig, k: string, d: string) => c.labels[k] || d;
 const linkOf = (v: string) => (/^https?:\/\//i.test(v) ? v : v ? `https://t.me/${v.replace(/^@/, "")}` : "");
-export const DEFAULT_FEATURES: BotFeatures = { shop: true, orders: true, topup: true, reset: false, reseller: false };
+export const DEFAULT_FEATURES: BotFeatures = { shop: true, orders: true, topup: true, reset: false, reseller: false, vip: false };
 
 const KEY = "shop_bot";
 export async function loadBotConfig(tenantId: string): Promise<BotConfig> {
@@ -52,13 +53,14 @@ export async function loadBotConfig(tenantId: string): Promise<BotConfig> {
     texts: cleanTexts(v.texts),
     maintenance: v.maintenance === true,
     buttonColor: ["primary", "success", "danger"].includes(v.buttonColor) ? v.buttonColor : "",
+    vipPrice: Number.isFinite(Number(v.vipPrice)) && Number(v.vipPrice) >= 1 && Number(v.vipPrice) <= 100000 ? Math.round(Number(v.vipPrice)) : 0,
     storeName: cleanStoreName(v.storeName),
     colors: cleanColors(v.colors),
     order: cleanOrder(v.order),
     layout: cleanLayout(v.layout),
     askPhone: v.askPhone !== false,
     website: v.website !== false,
-    features: { ...DEFAULT_FEATURES, ...(v.features && typeof v.features === "object" ? { shop: v.features.shop !== false, orders: v.features.orders !== false, topup: v.features.topup !== false, reset: v.features.reset === true, reseller: v.features.reseller === true } : {}) },
+    features: { ...DEFAULT_FEATURES, ...(v.features && typeof v.features === "object" ? { shop: v.features.shop !== false, orders: v.features.orders !== false, topup: v.features.topup !== false, reset: v.features.reset === true, reseller: v.features.reseller === true, vip: v.features.vip === true } : {}) },
   };
 }
 export async function saveBotConfig(tenantId: string, c: BotConfig) {
@@ -221,15 +223,17 @@ async function getState(tenantId: string, chatId: number): Promise<State> {
 const setState = (tenantId: string, chatId: number, s: State) => writeSetting(tenantId, `shopbot_state:${chatId}`, s);
 
 /* ---------------- catalogue ---------------- */
-type ShopTier = { duration: string; price: number; reseller: number | null };
+type ShopTier = { duration: string; price: number; web: number; reseller: number | null };
 type ShopProduct = { name: string; category: string; status: string; tiers: ShopTier[]; emoji: string; hidden: boolean };
-export type ProductPrefs = { hidden: string[]; emoji: Record<string, string>; hideMaint: boolean };
+export type ProductPrefs = { hidden: string[]; emoji: Record<string, string>; hideMaint: boolean; prices: Record<string, number> };
 export async function loadProductPrefs(tenantId: string): Promise<ProductPrefs> {
   const r = await readSetting(tenantId, "shop_bot_products");
   const v: any = r.data?.value ?? {};
   const emoji: Record<string, string> = {};
   if (v.emoji && typeof v.emoji === "object") for (const [k, e] of Object.entries(v.emoji)) { const t = String(e ?? "").trim().slice(0, 40); if (t) emoji[String(k).slice(0, 200)] = t; }
-  return { hideMaint: v.hideMaint === true, hidden: Array.isArray(v.hidden) ? v.hidden.map((x: any) => String(x).slice(0, 200)).slice(0, 1000) : [], emoji };
+  const prices: Record<string, number> = {};
+  if (v.prices && typeof v.prices === "object") for (const [k, x] of Object.entries(v.prices)) { const n = Number(x); if (Number.isFinite(n) && n >= 1 && n <= 100000) prices[String(k).slice(0, 300)] = Math.round(n * 100) / 100; }
+  return { prices, hideMaint: v.hideMaint === true, hidden: Array.isArray(v.hidden) ? v.hidden.map((x: any) => String(x).slice(0, 200)).slice(0, 1000) : [], emoji };
 }
 export async function saveProductPrefs(tenantId: string, p: ProductPrefs) { return writeSetting(tenantId, "shop_bot_products", p); }
 const num = (v: unknown) => { const n = parseFloat(String(v ?? "").replace(/[^\d.]/g, "")); return Number.isFinite(n) ? n : 0; };
@@ -253,7 +257,9 @@ async function loadShop(tenantId: string, includeHidden = false): Promise<{ cats
     if (!d || d.hidden === true || d.kind === "guild" || d.kind === "glory") continue;
     const tiers: ShopTier[] = (Array.isArray(d.prices) ? d.prices : []).filter((t: any) => String(t?.duration ?? "").trim() && String(t.duration) !== "__status__").map((t: any) => {
       const o = over.get(`${row.name}|${String(t.duration).trim()}`);
-      return { duration: String(t.duration).trim(), price: o && Number.isFinite(o.p) && o.p > 0 ? o.p : num(t.priceINR), reseller: o?.r ?? (t.resellerPrice ? num(t.resellerPrice) : null) };
+      const dur = String(t.duration).trim();
+      const web = o && Number.isFinite(o.p) && o.p > 0 ? o.p : num(t.priceINR);
+      return { duration: dur, web, price: prefs.prices[`${row.name}|${dur}`] ?? web, reseller: o?.r ?? (t.resellerPrice ? num(t.resellerPrice) : null) };
     }).filter((t: ShopTier) => t.price > 0);
     if (!tiers.length) continue;
     if (!includeHidden && hiddenSet.has(String(row.name))) continue;
@@ -287,6 +293,7 @@ async function home(ctx: Ctx) {
     const o = await getStoreOptions(tenant.id);
     if (o.upgradePrice >= 1) add("reseller", "rs", cb(lbl(cfg, "reseller", "⭐ Become reseller"), "rs"));
   }
+  if (cfg.features.vip && cfg.vipPrice >= 1 && user && user.role === "reseller" && !isVipUser(await loadVipRole(tenant.id), user.username)) add("vip", "rs", cb(lbl(cfg, "vip", "👑 Upgrade to VIP seller"), "vo"));
   if (cfg.howto && /^https?:\/\//i.test(cfg.howto)) add("howto", "r3", { text: lbl(cfg, "howto", "📘 How to use"), url: cfg.howto });
   if (cfg.support) add("support", "r3", { text: lbl(cfg, "support", "🆘 Support"), url: linkOf(cfg.support) });
   if (cfg.channel) add("channel", "ch", { text: lbl(cfg, "channel", "📢 Main channel"), url: linkOf(cfg.channel) });
@@ -358,7 +365,7 @@ async function languageMenu(ctx: Ctx) {
 /** Admin view: every product grouped by section, with its bot emoji and hidden flag. */
 export async function listBotProducts(tenantId: string) {
   const shop = await loadShop(tenantId, true);
-  return shop.cats.map((c) => ({ category: c, label: categoryLabel(c), products: shop.byCat[c].map((p) => ({ name: p.name, status: p.status, emoji: p.emoji, hidden: p.hidden })) }));
+  return shop.cats.map((c) => ({ category: c, label: categoryLabel(c), products: shop.byCat[c].map((p) => ({ name: p.name, status: p.status, emoji: p.emoji, hidden: p.hidden, tiers: p.tiers.map((t) => ({ duration: t.duration, web: t.web, bot: t.price !== t.web ? t.price : null })) })) }));
 }
 
 async function categories(ctx: Ctx) {
@@ -399,6 +406,15 @@ async function productPage(ctx: Ctx, ci: number, pi: number) {
   await say(ctx, `✦ ━━ <b>${esc(p.name)}</b> ━━ ✦\nPick a plan`, rows);
 }
 
+/** Trusted quote + this bot's own price for plain customers (resellers / VIP keep their own prices). */
+async function botQuote(p: { tenantId: string; username: string; role: string; productName: string; duration: string }) {
+  const q = await getTrustedQuote(p);
+  if (!q.ok || isResellerRole(p.role)) return q;
+  const prefs = await loadProductPrefs(p.tenantId);
+  const own = prefs.prices[`${p.productName}|${p.duration}`];
+  return own ? { ...q, price: own } : q;
+}
+
 async function confirmBuy(ctx: Ctx, ci: number, pi: number, ti: number, h: string) {
   if (!ctx.user) return signInPrompt(ctx);
   const shop = await loadShop(ctx.tenant.id);
@@ -406,7 +422,7 @@ async function confirmBuy(ctx: Ctx, ci: number, pi: number, ti: number, h: strin
   const p = cat ? shop.byCat[cat][pi] : undefined;
   const t = p?.tiers[ti];
   if (!p || !t || tag(p.name, t.duration) !== h) return say(ctx, "This list changed. Please open the store again.", [[cb("🛍 Store", "s")]]);
-  const q = await getTrustedQuote({ tenantId: ctx.tenant.id, username: ctx.user.username, role: ctx.user.role, productName: p.name, duration: t.duration });
+  const q = await botQuote({ tenantId: ctx.tenant.id, username: ctx.user.username, role: ctx.user.role, productName: p.name, duration: t.duration });
   if (!q.ok) return say(ctx, esc(q.error), [[cb("‹ Back", `p:${ci}:${pi}`)]]);
   if (q.status === "MAINTENANCE") return say(ctx, "🛠 This product is under maintenance.", [[cb("‹ Back", `p:${ci}:${pi}`)]]);
   const bal = (await getBalance(ctx.tenant.id, ctx.user.username)) ?? 0;
@@ -433,7 +449,7 @@ async function payNow(ctx: Ctx, nonce: string) {
   if (!acquire(lockKey)) return say(ctx, "Another purchase is in progress.", [[cb("‹ Menu", "h")]]);
   try {
     const productName = String(st.name), duration = String(st.duration), shown = Number(st.price);
-    const quote = await getTrustedQuote({ tenantId, username, role, productName, duration });
+    const quote = await botQuote({ tenantId, username, role, productName, duration });
     if (!quote.ok) return say(ctx, esc(quote.error), [[cb("‹ Menu", "h")]]);
     if (quote.status === "MAINTENANCE") return say(ctx, "🛠 This product is under maintenance.", [[cb("‹ Menu", "h")]]);
     if (quote.price !== shown) return say(ctx, "The price just changed. Please open the product again.", [[cb("🛍 Store", "s")]]);
@@ -601,6 +617,44 @@ async function resellerDo(ctx: Ctx) {
   const r = await upgradeToReseller(ctx.tenant.id, { id: ctx.user.id, username: ctx.user.username, role: ctx.user.role }, { ignoreSwitch: true });
   if (!r.ok) return say(ctx, esc(r.error), [[cb("‹ Menu", "h")]]);
   await say(ctx, `🎉 <b>You are a reseller now.</b>\n\nReseller prices are active.\n💰 Wallet  <b>${money(r.balance)}</b>`, [[cb("🛍 Store", "s"), cb("‹ Menu", "h")]]);
+}
+
+/** Resellers can pay the store's VIP price from their wallet and become VIP sellers. */
+async function vipOffer(ctx: Ctx) {
+  const { cfg, user, tenant } = ctx;
+  if (!user || !cfg.features.vip || cfg.vipPrice < 1 || user.role !== "reseller") return home(ctx);
+  const v = await loadVipRole(tenant.id);
+  if (isVipUser(v, user.username)) return say(ctx, "👑 You are already a <b>VIP seller</b>.", [[cb("‹ Menu", "h")]]);
+  const bal = (await getBalance(tenant.id, user.username)) ?? 0;
+  const short = bal < cfg.vipPrice;
+  const rows: Btn[][] = [];
+  if (!short) rows.push([sb(`✅ Upgrade for ${money(cfg.vipPrice)}`, "vu", "success")]);
+  else if (cfg.features.topup) rows.push([cb("💳 Add balance", "t")]);
+  rows.push([cb("‹ Menu", "h")]);
+  await say(ctx, `✦ ━━ <b>👑 VIP seller</b> ━━ ✦\n\nGet the special VIP prices on your products.\n\n💵 Price  <b>${money(cfg.vipPrice)}</b>\n💰 Wallet <b>${money(bal)}</b>${short ? "\n\n⚠️ Not enough balance." : ""}`, rows);
+}
+async function vipDo(ctx: Ctx) {
+  const { cfg, user, tenant } = ctx;
+  if (!user || !cfg.features.vip || cfg.vipPrice < 1 || user.role !== "reseller") return home(ctx);
+  if (!canTransact(tenant)) return say(ctx, esc(SUSPENDED_MESSAGE), [[cb("‹ Menu", "h")]]);
+  const lock = `vipup:${tenant.id}:${user.username}`;
+  if (!acquire(lock)) return say(ctx, "Please wait, your upgrade is processing.", [[cb("‹ Menu", "h")]]);
+  try {
+    const v = await loadVipRole(tenant.id);
+    if (isVipUser(v, user.username)) return say(ctx, "👑 You are already a <b>VIP seller</b>.", [[cb("‹ Menu", "h")]]);
+    const price = cfg.vipPrice;
+    const debit = await debitWallet(tenant.id, user.username, price);
+    if (!debit.ok) return say(ctx, debit.reason === "insufficient" ? "Not enough wallet balance." : "Payment could not be processed.", [[cb("‹ Menu", "h")]]);
+    await logWalletTransaction({ tenantId: tenant.id, username: user.username, type: "debit", amount: price, balance_after: debit.balance, description: "Upgrade to VIP seller [bot]" });
+    const next = { ...v, users: Array.from(new Set([...v.users, user.username])) };
+    const saved = await saveVipRole(tenant.id, next);
+    if (saved.error) {
+      const back = await creditWallet(tenant.id, user.username, price);
+      if (back.ok) await logWalletTransaction({ tenantId: tenant.id, username: user.username, type: "refund", amount: price, balance_after: back.balance, description: "Refund: VIP upgrade failed [bot]" });
+      return say(ctx, "The upgrade could not be completed. Your money was returned.", [[cb("‹ Menu", "h")]]);
+    }
+    await say(ctx, `🎉 <b>You are a VIP seller now.</b>\n\nVIP prices are active.\n💰 Wallet  <b>${money(debit.balance)}</b>`, [[cb("🛍 Store", "s"), cb("‹ Menu", "h")]]);
+  } finally { release(lock); }
 }
 
 /** Bot-only stores (website OFF): the customer's Telegram account becomes a store account automatically. */
@@ -807,6 +861,8 @@ export async function handleBotUpdate(tenant: Tenant, cfg: BotConfig, update: an
       }
       case "rs": return resellerOffer(ctx);
       case "ru": return resellerDo(ctx);
+      case "vo": return vipOffer(ctx);
+      case "vu": return vipDo(ctx);
       case "rk": {
         if (!user || !cfg.features.reset || tenant.id !== OWNER_TENANT_ID) return home(ctx);
         const r = await sarifResetApis();

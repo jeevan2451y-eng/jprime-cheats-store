@@ -17,7 +17,7 @@ const TOKEN_RE = /^\d{5,15}:[A-Za-z0-9_-]{30,60}$/;
 
 async function view(c: Awaited<ReturnType<typeof loadBotConfig>>, isOwner: boolean, tenantId: string, withAll = false) {
   const o = await getStoreOptions(tenantId);
-  return { success: true, isOwner, connected: !!c.token && c.enabled, botUsername: c.botUsername, welcome: c.welcome || DEFAULT_WELCOME, support: c.support, howto: c.howto, channel: c.channel, fileChannel: c.fileChannel, labels: c.labels, texts: { ...DEFAULT_TEXTS, ...c.texts }, defaults: { welcome: DEFAULT_WELCOME, ...DEFAULT_TEXTS }, buttonColor: c.buttonColor, storeName: c.storeName, colors: c.colors, order: c.order, layout: c.layout, brandName: (await tenantById(tenantId))?.brandName || "", owners: (await loadOwners(tenantId)).length, maintenance: c.maintenance, askPhone: c.askPhone, website: c.website, features: c.features, upgradePrice: o.upgradePrice, ...(withAll && isOwner ? { bots: await listShopBots().catch(() => []) } : {}) };
+  return { success: true, isOwner, connected: !!c.token && c.enabled, botUsername: c.botUsername, welcome: c.welcome || DEFAULT_WELCOME, support: c.support, howto: c.howto, channel: c.channel, fileChannel: c.fileChannel, labels: c.labels, texts: { ...DEFAULT_TEXTS, ...c.texts }, defaults: { welcome: DEFAULT_WELCOME, ...DEFAULT_TEXTS }, buttonColor: c.buttonColor, storeName: c.storeName, vipPrice: c.vipPrice, colors: c.colors, order: c.order, layout: c.layout, brandName: (await tenantById(tenantId))?.brandName || "", owners: (await loadOwners(tenantId)).length, maintenance: c.maintenance, askPhone: c.askPhone, website: c.website, features: c.features, upgradePrice: o.upgradePrice, ...(withAll && isOwner ? { bots: await listShopBots().catch(() => []) } : {}) };
 }
 
 /** Store admin: connect / control THIS store's Telegram shop bot. The token never leaves the server. */
@@ -88,7 +88,17 @@ export async function POST(request: NextRequest) {
     const hidden = (Array.isArray(b?.hidden) ? b.hidden : []).map((x: any) => String(x)).filter((n: string) => names.has(n));
     const emoji: Record<string, string> = {};
     if (b?.emoji && typeof b.emoji === "object") for (const [k, e] of Object.entries(b.emoji)) { const v = String(e ?? "").trim(); if (v && names.has(k)) { if (v.length > 40 || /[<>]/.test(v)) return fail("Emoji is too long."); emoji[k] = v; } }
-    const w = await saveProductPrefs(tenantId, { hidden, emoji, hideMaint: b?.hideMaint === true });
+    // bot-only prices: { "Product|Duration": rupees }. Empty = same as the website.
+    const valid = new Set((await listBotProducts(tenantId)).flatMap((g) => g.products.flatMap((p) => p.tiers.map((t) => `${p.name}|${t.duration}`))));
+    const prices: Record<string, number> = {};
+    if (b?.prices && typeof b.prices === "object") for (const [k, x] of Object.entries(b.prices)) {
+      if (x === "" || x === null || x === undefined) continue;
+      const n = Math.round(Number(x) * 100) / 100;
+      if (!valid.has(k)) continue;
+      if (!Number.isFinite(n) || n < 1 || n > 100000) return fail("Bot prices must be between 1 and 100000.");
+      prices[k] = n;
+    }
+    const w = await saveProductPrefs(tenantId, { hidden, emoji, hideMaint: b?.hideMaint === true, prices });
     if (w.error) return fail("Could not save.", 500);
     return NextResponse.json({ success: true }, { headers: NO_STORE });
   }
@@ -124,7 +134,7 @@ export async function POST(request: NextRequest) {
     if (cfg.token) await tgApi(cfg.token, "deleteWebhook", {});
     // delete = forget the token AND every bot setting
     const next = action === "delete"
-      ? { enabled: false, token: "", secret: "", botUsername: "", welcome: "", support: "", howto: "", channel: "", fileChannel: "", labels: {}, texts: {}, buttonColor: "", storeName: "", colors: {}, order: [], layout: "", maintenance: false, askPhone: true, website: true, features: { shop: true, orders: true, topup: true, reset: false, reseller: false } }
+      ? { enabled: false, token: "", secret: "", botUsername: "", welcome: "", support: "", howto: "", channel: "", fileChannel: "", labels: {}, texts: {}, buttonColor: "", vipPrice: 0, storeName: "", colors: {}, order: [], layout: "", maintenance: false, askPhone: true, website: true, features: { shop: true, orders: true, topup: true, reset: false, reseller: false, vip: false } }
       : { ...cfg, token: "", secret: "", enabled: false, botUsername: "" };
     await saveBotConfig(tenantId, next);
     return NextResponse.json(await view(next, isOwner, tenantId, true), { headers: NO_STORE });
@@ -143,6 +153,7 @@ export async function POST(request: NextRequest) {
       texts: cleanTexts(b?.texts),
       maintenance: b?.maintenance === true,
       buttonColor: ["primary", "success", "danger"].includes(String(b?.buttonColor)) ? String(b.buttonColor) : "",
+      vipPrice: (() => { const n = Math.round(Number(b?.vipPrice)); return Number.isFinite(n) && n >= 1 && n <= 100000 ? n : 0; })(),
       storeName: cleanStoreName(b?.storeName),
       colors: cleanColors(b?.colors),
       order: cleanOrder(b?.order),
@@ -154,6 +165,7 @@ export async function POST(request: NextRequest) {
         orders: f.orders !== false,
         topup: f.topup !== false,
         reseller: f.reseller === true,
+        vip: f.vip === true,
         // key reset uses the platform owner's Sarif account: owner store only
         reset: isOwner ? f.reset === true : false,
       },
