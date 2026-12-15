@@ -5,21 +5,21 @@ import { resolveCatalogSupplier, inferSupplier, deliveryModeForTier } from "@/li
 
 /** Where an OWNER tier gets its keys: one of the two sellers, or the owner's local key stock. */
 /** A sub-store buys from its co-admin store: if that tier is itself "JPRIME API stock", the co-admin store supplies it from its own source (chain). */
-function sourceOf(tier: any, data: any, chain = false): "SELLER1" | "SELLER2" | "SELLER3" | "SELLER4" | "LOCAL" | "JPRIME" | null {
+function sourceOf(tier: any, data: any, chain = false): "SELLER1" | "SELLER2" | "SELLER3" | "SELLER4" | "SELLER5" | "LOCAL" | "JPRIME" | null {
   if (chain && String(tier?.supplier ?? "").toUpperCase().replace(/[\s_-]+/g, "") === "JPRIME" && String(tier?.jprimeProductId ?? "").trim()) return "JPRIME";
   if (deliveryModeForTier(tier, data?.fulfillmentType) === "LOCAL") {
     const r = resolveCatalogSupplier(tier);
-    if (r.ok && r.supplier !== "LOCAL") return r.supplier === "SELLER1" || r.supplier === "SELLER2" || r.supplier === "SELLER3" || r.supplier === "SELLER4" ? r.supplier : null;
+    if (r.ok && r.supplier !== "LOCAL") return r.supplier === "SELLER1" || r.supplier === "SELLER2" || r.supplier === "SELLER3" || r.supplier === "SELLER4" || r.supplier === "SELLER5" ? r.supplier : null;
     return "LOCAL";
   }
   return apiSupplierOf(tier);
 }
 
 /** Explicit supplier, or (old data) the one the configuration implies. Only API suppliers count. */
-function apiSupplierOf(tier: any): "SELLER1" | "SELLER2" | "SELLER3" | "SELLER4" | null {
+function apiSupplierOf(tier: any): "SELLER1" | "SELLER2" | "SELLER3" | "SELLER4" | "SELLER5" | null {
   const r = resolveCatalogSupplier(tier);
   const s = r.ok ? r.supplier : inferSupplier(tier);
-  return s === "SELLER1" || s === "SELLER2" || s === "SELLER3" || s === "SELLER4" ? s : null;
+  return s === "SELLER1" || s === "SELLER2" || s === "SELLER3" || s === "SELLER4" || s === "SELLER5" ? s : null;
 }
 import { cleanProductText } from "@/lib/text-clean";
 import type { Tenant } from "@/lib/tenant";
@@ -39,9 +39,10 @@ export const SELLERS = {
   SELLER2: { name: "whitex seller hub" },
   SELLER3: { name: "tahir seller" },
   SELLER4: { name: "sarif team" },
+  SELLER5: { name: "dripguru" },
 } as const;
 export type SellerId = keyof typeof SELLERS;
-export const isSellerId = (v: unknown): v is SellerId => v === "SELLER1" || v === "SELLER2" || v === "SELLER3" || v === "SELLER4";
+export const isSellerId = (v: unknown): v is SellerId => v === "SELLER1" || v === "SELLER2" || v === "SELLER3" || v === "SELLER4" || v === "SELLER5";
 
 export const sellerName = (v: unknown): string | null => (isSellerId(v) ? SELLERS[v].name : null);
 const MAX_CONNECTIONS = 8;
@@ -382,7 +383,7 @@ export async function guardStoreTiers(tenantId: string, product: any): Promise<{
     const sup = String(t.supplier ?? "").trim() ? normalizeSupplierLoose(t.supplier) : "";
     if (sup === null) return { ok: false, error: "Unknown supplier." };
     if (sup === "" || sup === "LOCAL") {
-      for (const k of ["seller1Pid", "seller1Duration", "seller2VariantId", "seller3ProductId", "seller4ProductId", "jprimeProductId", "jprimeDuration"]) delete t[k];
+      for (const k of ["seller1Pid", "seller1Duration", "seller2VariantId", "seller3ProductId", "seller4ProductId", "seller5ProductId", "jprimeProductId", "jprimeDuration"]) delete t[k];
       continue;
     }
     if (sup === "JPRIME") {
@@ -393,7 +394,7 @@ export async function guardStoreTiers(tenantId: string, product: any): Promise<{
       if (jprimeSourceId && jprimeSourceId !== src.productId) return { ok: false, error: "One product can use only one JPRIME product. Create another product for a different one." };
       jprimeSourceId = src.productId;
       t.supplier = "JPRIME"; t.jprimeProductId = src.productId; t.jprimeDuration = src.duration;
-      for (const k of ["seller1Pid", "seller1Duration", "seller2VariantId", "seller3ProductId", "seller4ProductId", "sellerDuration"]) delete t[k];
+      for (const k of ["seller1Pid", "seller1Duration", "seller2VariantId", "seller3ProductId", "seller4ProductId", "seller5ProductId", "sellerDuration"]) delete t[k];
       continue;
     }
     // A reseller website sells only its co-admin's stock and API (own sellers can be added later by the co-admin).
@@ -422,9 +423,9 @@ export async function guardStoreTiers(tenantId: string, product: any): Promise<{
   }
   return { ok: true };
 }
-function normalizeSupplierLoose(v: unknown): "LOCAL" | "SELLER1" | "SELLER2" | "SELLER3" | "SELLER4" | "JPRIME" | null {
+function normalizeSupplierLoose(v: unknown): "LOCAL" | "SELLER1" | "SELLER2" | "SELLER3" | "SELLER4" | "SELLER5" | "JPRIME" | null {
   const s = String(v ?? "").toUpperCase().replace(/[\s_-]+/g, "");
   if (s === "LOCAL" || s === "LOCALSTOCK") return "LOCAL";
-  if (s === "SELLER1" || s === "SELLER2" || s === "SELLER3" || s === "SELLER4" || s === "JPRIME") return s as any;
+  if (s === "SELLER1" || s === "SELLER2" || s === "SELLER3" || s === "SELLER4" || s === "SELLER5" || s === "JPRIME") return s as any;
   return null;
 }
