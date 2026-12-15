@@ -779,6 +779,7 @@ const useAuthForm = () => {
         role: result.user.role,
       })
     );
+    try { sessionStorage.setItem("jp_welcome", String(result.user.username || "")); } catch {}
     window.location.href = "/";
   };
 

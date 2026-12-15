@@ -4,7 +4,7 @@ import { currentTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
-const NO_STORE = { "Cache-Control": "no-store" };
+const NO_STORE = { "Cache-Control": "public, max-age=0, s-maxage=30, stale-while-revalidate=120" };
 
 // Public, customer-safe: the price/status overrides the storefront already displays.
 export async function GET(request: NextRequest) {

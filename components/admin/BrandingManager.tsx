@@ -14,7 +14,7 @@ type Theme = {
   radius: string; cardStyle: string; backdrop: string; backdropImageUrl: string; heroLayout: string; heroTitle: string;
   heroSubtitle: string; heroImageUrl: string; loginCharacterUrl: string; loginPetUrl: string; loginCard: string; loginBg: string; ctaText: string; columns: number; fontScale: string; buttonStyle: string;
   showStats: boolean; motion: boolean;
-  cardHover: string; whatsapp: string; instagram: string; youtube: string; floatingChat: boolean;
+  cardHover: string; whatsapp: string; instagram: string; youtube: string; floatingChat: boolean; season: string;
 };
 const CHOICES: { key: keyof Theme; label: string; options: [string | number, string][] }[] = [
   { key: "heroLayout", label: "Top banner layout", options: [["centered", "Centered"], ["left", "Left aligned"], ["split", "Text + picture"]] },
@@ -168,6 +168,16 @@ export default function BrandingManager() {
 
       <p className="pt-1 text-sm font-bold text-white">More options <span className="text-[11px] font-normal text-slate-400">(optional, open any one)</span></p>
 
+      <Section title="Festival Mode" hint="Tick a celebration: the whole site gets its colours, animation and a welcome message">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {([["christmas", "🎄 Christmas"], ["diwali", "🪔 Diwali"], ["offer", "🔥 Special Offer"], ["newyear", "🎆 New Year"], ["pongal", "🌾 Pongal"]] as const).map(([k, l]) => (
+            <label key={k} className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2.5 text-xs text-slate-200 cursor-pointer">
+              <input type="checkbox" className="h-5 w-5 shrink-0" checked={theme.season === k} onChange={(e) => set("season", e.target.checked ? k : "none")} />{l}
+            </label>
+          ))}
+        </div>
+        <p className="text-[11px] text-slate-500">One at a time. Untick to go back to the normal look. Press Save to apply.</p>
+      </Section>
       <Section title="1. Colors and font" hint="Fine-tune any color or the font">
       <div>
         <p className="text-xs text-slate-400 mb-2">Quick themes</p>

@@ -6,7 +6,7 @@ const USER_KEY = "user";
 const LAST_ACTIVITY_KEY = "jprime:lastActivityAt";
 const TIMEOUT_MS = 15 * 60 * 1000;
 const ACTIVITY_WRITE_THROTTLE_MS = 5 * 1000;
-const SERVER_HEARTBEAT_THROTTLE_MS = 60 * 1000;
+const SERVER_HEARTBEAT_THROTTLE_MS = 4 * 60 * 1000;
 
 function hasSavedUser(): boolean {
   try {

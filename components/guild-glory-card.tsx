@@ -77,7 +77,7 @@ function GuildDeck({ g, onRemoved }: { g: Group; onRemoved: () => void }) {
 
   useEffect(() => {
     load();
-    const t = setInterval(() => { if (document.visibilityState === "visible") load(); }, 20000);
+    const t = setInterval(() => { if (document.visibilityState === "visible") load(); }, 60000);
     return () => clearInterval(t);
   }, [load]);
 

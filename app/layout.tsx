@@ -15,6 +15,7 @@ import { currentTenant } from '@/lib/tenant'
 import { publicBrand } from '@/lib/tenant-admin'
 import { buildThemeCss } from '@/lib/theme'
 import { cleanDesign } from '@/lib/store-designs'
+import { SeasonFX } from '@/components/season-fx'
 import { designCss } from '@/components/designs/design-css'
 
 const _geist = Geist({ subsets: ["latin"] });
@@ -44,7 +45,9 @@ async function loadBrand() {
     const design = cleanDesign(opt.design);
     // site-wide design CSS goes AFTER the store theme; it merges the store's saved Branding (colours, font, corners) into the design
     const css = (pb.theme ? buildThemeCss(pb.theme) : "") + (design !== "classic" ? designCss(design, pb.theme) : "");
-    return { tenant, brand, css, design };
+    const season = String(pb.theme?.season ?? 'none');
+    brand.season = season;
+    return { tenant, brand, css, design, season };
   } catch {
     // Branding lookup failed: still serve the store (owner keeps its look; co-admin gets its name, default theme)
     return {
@@ -52,6 +55,7 @@ async function loadBrand() {
       brand: tenant.kind === "owner" ? OWNER_BRAND : { ...OWNER_BRAND, options: NO_OPTIONS, name: tenant.brandName, isOwner: false, telegram: tenant.telegramUsername },
       css: "",
       design: "classic" as const,
+      season: "none",
     };
   }
 }
@@ -105,6 +109,7 @@ export default async function RootLayout({
       <body className="font-sans antialiased bg-background text-foreground" suppressHydrationWarning>
         <BrandProvider brand={loaded.brand}>
           <SessionTimeout />
+          <SeasonFX season={loaded.season} store={loaded.brand.name} />
           {children}
         </BrandProvider>
         {process.env.NODE_ENV === 'production' && <Analytics />}

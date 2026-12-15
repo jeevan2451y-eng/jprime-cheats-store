@@ -14,6 +14,7 @@ export const NO_SOCIAL: BrandSocial = { whatsapp: "", instagram: "", youtube: ""
 
 export type Brand = {
   social?: BrandSocial;
+  season?: string;
   options: BrandOptions;
   layout: BrandLayout;
   name: string;

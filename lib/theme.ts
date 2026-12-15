@@ -31,6 +31,7 @@ export const FONT_SCALES = ["small", "normal", "large"] as const;
 export const BUTTON_STYLES = ["gradient", "solid"] as const;
 export const COLUMNS = [2, 3, 4] as const;
 export const CARD_HOVERS = ["none", "lift", "glow"] as const;
+export const SEASONS = ["none", "christmas", "diwali", "offer", "newyear", "pongal"] as const;
 export type Radius = keyof typeof RADII;
 
 export type Theme = {
@@ -69,6 +70,7 @@ export type Theme = {
   whatsapp: string;      // digits with country code, e.g. 919876543210
   instagram: string;     // handle without @
   youtube: string;       // https youtube channel / video link
+  season: (typeof SEASONS)[number]; // Festival Mode: site-wide celebration look + animation
   floatingChat: boolean; // round chat button on every page (WhatsApp if set, else Telegram)
 };
 
@@ -126,6 +128,7 @@ export const DEFAULT_THEME: Theme = {
   instagram: "",
   youtube: "",
   floatingChat: false,
+  season: "none",
 };
 
 export const STRUCTURE_DEFAULTS: Partial<Theme> = {
@@ -201,7 +204,7 @@ export function validateTheme(input: unknown, base: Theme = DEFAULT_THEME): Them
   const enums: [keyof Theme, readonly (string | number)[], string][] = [
     ["radius", Object.keys(RADII), "corner style"], ["cardStyle", CARD_STYLES, "card style"], ["backdrop", BACKDROPS, "background style"],
     ["heroLayout", HERO_LAYOUTS, "header layout"], ["columns", COLUMNS, "columns"], ["fontScale", FONT_SCALES, "text size"],
-    ["buttonStyle", BUTTON_STYLES, "button style"], ["loginCard", LOGIN_CARDS, "login card"], ["loginBg", LOGIN_BGS, "login background"], ["cardHover", CARD_HOVERS, "card hover effect"],
+    ["buttonStyle", BUTTON_STYLES, "button style"], ["loginCard", LOGIN_CARDS, "login card"], ["loginBg", LOGIN_BGS, "login background"], ["cardHover", CARD_HOVERS, "card hover effect"], ["season", SEASONS, "festival mode"],
   ];
   for (const [k, list, label] of enums) {
     const v = pick(k as string, list, label);

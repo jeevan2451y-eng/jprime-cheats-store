@@ -67,7 +67,7 @@ export function GloryLaunchCard({ product }: { product: Product }) {
   const active = rows.some((r) => r.state === "pending" || r.state === "running");
   useEffect(() => {
     if (!active) return;
-    const t = setInterval(load, 15000);
+    const t = setInterval(load, 40000);
     return () => clearInterval(t);
   }, [active, load]);
 
