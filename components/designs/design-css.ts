@@ -33,7 +33,7 @@ const DEFAULTS: Record<Id, Pal> = {
   forest: { bg: "#12281e", surface: "#1b382b", fg: "#f0ead6", primary: "#6fcf97", accent: "#d9c98a", font: "ui-serif,Georgia,'Times New Roman',serif", radius: "soft" },
   crimson: { bg: "#0b0b0b", surface: "#151515", fg: "#ffffff", primary: "#e11d2e", accent: "#ff5a5a", font: "'Bahnschrift','Arial Narrow','Helvetica Neue',Arial,system-ui,sans-serif", radius: "sharp" },
   bloom: { bg: "#030407", surface: "#080c16", fg: "#eaf0ff", primary: "#1558C9", accent: "#6aa8ff", font: "ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif", radius: "pill" },
-  frostfall: { bg: "#ffffff", surface: "#f3f4f6", fg: "#1f2937", primary: "#e11d2e", accent: "#15803d", font: "'Poppins',ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif", radius: "soft" },
+  frostfall: { bg: "#ffffff", surface: "#f3f4f6", fg: "#1f2937", primary: "#e11d2e", accent: "#c1121f", font: "'Poppins',ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif", radius: "soft" },
   serene: { bg: "#eee6d8", surface: "#f8f3ea", fg: "#2e2a25", primary: "#3a3a36", accent: "#a58a6a", font: "ui-serif,Georgia,'Times New Roman',serif", radius: "soft" },
 };
 
@@ -234,6 +234,10 @@ function rules(id: Id, p: FullPal): string {
     case "frostfall":
       return [
         `${S} body{background-image:none!important}`,
+        `${S} [class*="bg-[#0b0714]"],${S} [class*="bg-[#0c081a]"]{background:#fff!important;backdrop-filter:none!important;border-color:#e5e7eb!important}`,
+        card(`background:#fff!important;border:1px solid #e5e7eb!important;border-radius:14px!important;backdrop-filter:none!important;box-shadow:0 6px 22px -10px rgba(17,24,39,.22)!important`),
+        hov(`border-color:var(--store-primary)!important;box-shadow:0 12px 30px -12px rgba(225,29,46,.35)!important`),
+        `${S} [data-store-card] h3{color:#111827!important}${S} [data-store-card] [class*="text-white/"]{color:#4b5563!important}`,
         `.dz-fr-script{font-family:'Great Vibes','Pacifico','Brush Script MT','Segoe Script',cursive;font-style:normal;font-weight:400}`,
         `.dz-fr-nav{font-size:13px;font-weight:600}`,
         `.dz-fr-label{background:var(--store-primary);color:#fff;font-weight:700;letter-spacing:.08em;text-transform:uppercase}`,

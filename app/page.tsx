@@ -216,7 +216,7 @@ export default function Home() {
         </div>
       )}
 
-      {design !== "classic" && <div className="relative z-30 pt-3"><KeyResetLink /></div>}
+      {design !== "classic" && design !== "frostfall" && <div className="relative z-30 pt-3"><KeyResetLink /></div>}
       {design !== "classic" ? (
         <DesignedStore
           design={design}

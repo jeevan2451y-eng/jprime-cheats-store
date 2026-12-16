@@ -56,18 +56,27 @@ function GiftBox({ s = 1 }: { s?: number }) {
 }
 function Santa({ s = 1 }: { s?: number }) {
   return (
-    <svg width={150 * s} height={230 * s} viewBox="0 0 150 230" aria-hidden>
-      <ellipse cx="75" cy="224" rx="48" ry="6" fill="#000" opacity=".08" />
-      <rect x="48" y="170" width="18" height="50" rx="5" fill="#9f1239" /><rect x="84" y="170" width="18" height="50" rx="5" fill="#9f1239" />
-      <rect x="42" y="214" width="28" height="12" rx="5" fill="#111827" /><rect x="80" y="214" width="28" height="12" rx="5" fill="#111827" />
-      <path d="M32,170 Q30,90 75,84 Q120,90 118,170Z" fill="#e11d2e" /><rect x="30" y="140" width="90" height="12" fill="#111827" /><rect x="64" y="138" width="22" height="16" rx="2" fill="#facc15" />
-      <path d="M30,166 H120 V176 H30Z" fill="#fff" /><rect x="72" y="90" width="6" height="50" fill="#fff" />
-      <path d="M34,100 Q10,110 14,134" stroke="#e11d2e" strokeWidth="16" strokeLinecap="round" fill="none" /><circle cx="14" cy="138" r="9" fill="#fff" />
-      <path d="M116,100 Q140,86 132,60" stroke="#e11d2e" strokeWidth="16" strokeLinecap="round" fill="none" /><circle cx="132" cy="54" r="9" fill="#fff" />
-      <circle cx="75" cy="60" r="26" fill="#fde0c8" />
-      <path d="M44,64 Q75,126 106,64 Q96,98 75,102 Q54,98 44,64Z" fill="#fff" />
-      <path d="M58,52 Q75,44 92,52" stroke="#fff" strokeWidth="7" strokeLinecap="round" fill="none" /><circle cx="66" cy="58" r="2.6" fill="#111827" /><circle cx="84" cy="58" r="2.6" fill="#111827" /><circle cx="75" cy="66" r="4.5" fill="#f2a58a" />
-      <path d="M46,48 Q50,12 80,10 Q104,12 104,46Z" fill="#e11d2e" /><rect x="44" y="40" width="62" height="12" rx="6" fill="#fff" /><circle cx="102" cy="14" r="8" fill="#fff" />
+    <svg width={170 * s} height={240 * s} viewBox="0 0 170 240" aria-hidden>
+      <ellipse cx="85" cy="232" rx="62" ry="7" fill="#000" opacity=".1" />
+      <ellipse cx="58" cy="224" rx="24" ry="11" fill="#1f2937" /><ellipse cx="112" cy="224" rx="24" ry="11" fill="#1f2937" />
+      <rect x="44" y="176" width="28" height="46" rx="12" fill="#c81d2b" /><rect x="98" y="176" width="28" height="46" rx="12" fill="#c81d2b" />
+      <path d="M22,182 C8,112 36,78 85,78 C134,78 162,112 148,182 Z" fill="#e11d2e" />
+      <path d="M18,176 Q85,196 152,176 L156,194 Q85,216 14,194Z" fill="#fff" />
+      <rect x="77" y="92" width="16" height="92" rx="5" fill="#fff" />
+      <path d="M26,144 Q85,160 144,144 L145,160 Q85,176 25,160Z" fill="#1f2937" /><rect x="71" y="145" width="28" height="22" rx="4" fill="#facc15" /><rect x="77" y="151" width="16" height="10" rx="2" fill="#1f2937" />
+      <path d="M38,104 C10,92 6,60 22,44" stroke="#e11d2e" strokeWidth="24" strokeLinecap="round" fill="none" /><circle cx="22" cy="40" r="13" fill="#fff" />
+      <path d="M132,106 C158,118 160,146 146,166" stroke="#e11d2e" strokeWidth="24" strokeLinecap="round" fill="none" /><circle cx="146" cy="170" r="13" fill="#fff" />
+      <path d="M130,164 C120,128 168,126 166,166 C166,200 134,204 130,164Z" fill="#92400e" /><path d="M134,138 Q148,128 162,138" stroke="#e11d2e" strokeWidth="6" fill="none" /><circle cx="148" cy="146" r="4" fill="#facc15" />
+      <circle cx="85" cy="58" r="32" fill="#fcd9bd" />
+      <circle cx="66" cy="68" r="7" fill="#f9a8a0" opacity=".75" /><circle cx="104" cy="68" r="7" fill="#f9a8a0" opacity=".75" />
+      <path d="M52,66 C44,108 66,126 85,126 C104,126 126,108 118,66 C110,92 98,96 85,96 C72,96 60,92 52,66Z" fill="#fff" />
+      <path d="M62,80 C62,70 80,70 85,80 C90,70 108,70 108,80 C108,92 90,92 85,86 C80,92 62,92 62,80Z" fill="#fff" stroke="#e5e7eb" strokeWidth="1.5" />
+      <path d="M66,52 Q73,46 80,52 M90,52 Q97,46 104,52" stroke="#1f2937" strokeWidth="3.2" strokeLinecap="round" fill="none" />
+      <circle cx="85" cy="68" r="7" fill="#f4978e" />
+      <path d="M62,46 Q85,36 108,46" stroke="#fff" strokeWidth="9" strokeLinecap="round" fill="none" />
+      <path d="M50,48 C48,14 70,2 92,6 C112,10 120,30 118,48Z" fill="#e11d2e" />
+      <path d="M92,6 C118,0 140,14 134,42" stroke="#e11d2e" strokeWidth="14" strokeLinecap="round" fill="none" /><circle cx="134" cy="46" r="10" fill="#fff" />
+      <rect x="46" y="40" width="76" height="16" rx="8" fill="#fff" />
     </svg>
   );
 }
@@ -99,15 +108,15 @@ export function Frostfall(p: DesignProps) {
     <Frame w={w} tight>
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Poppins:wght@400;600;700&display=swap" />
       <header className="relative z-20 mx-auto w-full max-w-7xl px-4 pt-4 sm:px-8">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Brand name={c.name} textClass="dz-fr-script text-2xl !font-normal text-[var(--store-primary)]" />
-          <nav className="order-3 flex w-full flex-wrap items-center justify-center gap-1.5 md:order-none md:w-auto">{p.categoryIds.map(navBtn)}</nav>
-          <div className="flex items-center gap-2.5">
+        <div className="flex flex-col items-center gap-3 md:flex-row md:justify-between">
+          <Brand name={c.name} size={40} textClass="dz-fr-script text-3xl !font-normal text-[var(--store-primary)]" />
+          <nav className="hidden items-center gap-1.5 md:flex">{p.categoryIds.map(navBtn)}</nav>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
             <button onClick={() => w.setOpen(true)} className="flex items-center gap-1.5 rounded bg-[var(--store-primary)] px-3.5 py-2 text-[11px] font-bold uppercase tracking-wider text-white cursor-pointer"><Wallet className="h-3.5 w-3.5" />{w.text}</button>
             <button onClick={p.onProfile} aria-label="Profile" className="grid h-9 w-9 place-items-center rounded-full border border-[var(--store-line)] cursor-pointer"><User className="h-4 w-4" /></button>
+            <AuthButtons className="justify-center" />
           </div>
         </div>
-        <div className="mt-2 flex justify-end"><AuthButtons className="justify-end" /></div>
       </header>
 
       <section className="relative overflow-hidden bg-gradient-to-b from-[#e8eef5] to-white">
