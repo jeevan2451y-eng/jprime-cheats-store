@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
-import { ChangePasswordButton } from "@/components/change-password";
 import { useBrand } from "@/components/brand-provider";
 
 export function AuthButtons({ className = "" }: { className?: string }) {
@@ -71,7 +70,6 @@ export function AuthButtons({ className = "" }: { className?: string }) {
         </button>
       )}
 
-      <ChangePasswordButton />
 
       <button
         onClick={logout}

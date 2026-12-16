@@ -33,7 +33,7 @@ const DEFAULTS: Record<Id, Pal> = {
   forest: { bg: "#12281e", surface: "#1b382b", fg: "#f0ead6", primary: "#6fcf97", accent: "#d9c98a", font: "ui-serif,Georgia,'Times New Roman',serif", radius: "soft" },
   crimson: { bg: "#0b0b0b", surface: "#151515", fg: "#ffffff", primary: "#e11d2e", accent: "#ff5a5a", font: "'Bahnschrift','Arial Narrow','Helvetica Neue',Arial,system-ui,sans-serif", radius: "sharp" },
   bloom: { bg: "#030407", surface: "#080c16", fg: "#eaf0ff", primary: "#1558C9", accent: "#6aa8ff", font: "ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif", radius: "pill" },
-  frostfall: { bg: "#08183a", surface: "#0e2352", fg: "#f4f8ff", primary: "#d62839", accent: "#9fd4ff", font: "ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif", radius: "pill" },
+  frostfall: { bg: "#ffffff", surface: "#f3f4f6", fg: "#1f2937", primary: "#e11d2e", accent: "#15803d", font: "'Poppins',ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif", radius: "soft" },
   serene: { bg: "#eee6d8", surface: "#f8f3ea", fg: "#2e2a25", primary: "#3a3a36", accent: "#a58a6a", font: "ui-serif,Georgia,'Times New Roman',serif", radius: "soft" },
 };
 
@@ -233,12 +233,10 @@ function rules(id: Id, p: FullPal): string {
       ].join("");
     case "frostfall":
       return [
-        `${S} body{background-image:linear-gradient(180deg,#071433 0%,#0b2257 55%,#10306f 100%)!important;background-attachment:fixed}`,
-        `.dz-fr-script{font-family:'Playfair Display','Brush Script MT','Segoe Script',ui-serif,Georgia,serif;font-style:italic;font-weight:800}`,
-        `.dz-fr-nav{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase}`,
-        `.dz-fr-ribbon{border-radius:4px 14px 4px 14px}`,
-        `.dz-fr-snow{position:fixed;inset:0;z-index:1;pointer-events:none;background-image:radial-gradient(2px 2px at 20px 30px,#fff,transparent),radial-gradient(2px 2px at 70px 120px,#fff,transparent),radial-gradient(3px 3px at 130px 60px,#fff,transparent),radial-gradient(2px 2px at 190px 160px,#fff,transparent),radial-gradient(3px 3px at 250px 90px,#fff,transparent);background-size:280px 200px;opacity:.7;animation:dz-fr-fall 14s linear infinite}@keyframes dz-fr-fall{from{background-position:0 0}to{background-position:-40px 200px}}`,
-        `@media (prefers-reduced-motion:reduce){.dz-fr-snow{animation:none}}`,
+        `${S} body{background-image:none!important}`,
+        `.dz-fr-script{font-family:'Great Vibes','Pacifico','Brush Script MT','Segoe Script',cursive;font-style:normal;font-weight:400}`,
+        `.dz-fr-nav{font-size:13px;font-weight:600}`,
+        `.dz-fr-label{background:var(--store-primary);color:#fff;font-weight:700;letter-spacing:.08em;text-transform:uppercase}`,
       ].join("");
     case "bloom":
       return [
