@@ -27,6 +27,8 @@ export default function VipRoleManager({ resellers }: { resellers: { username: s
   const [prod, setProd] = useState("");
   const [privDraft, setPrivDraft] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [promoteText, setPromoteText] = useState("");
+  const [added, setAdded] = useState<string[]>([]);
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const [gone, setGone] = useState<Record<string, boolean>>({}); // resellers just turned into normal users
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -47,7 +49,16 @@ export default function VipRoleManager({ resellers }: { resellers: { username: s
   const totalTiers = products.reduce((a, p) => a + p.tiers.filter((t) => t.reseller > 0).length, 0);
   const setCount = Object.keys(prices).length;
   const pickedNames = Object.keys(picked).filter((n) => picked[n] && !gone[n]);
-  const list = resellers.filter((r) => !gone[r.username] && (only === "all" || (only === "vip") === members.has(r.username)) && (!q.trim() || r.username.toLowerCase().includes(q.trim().toLowerCase())));
+  const allSellers = [...resellers, ...added.filter((n) => !resellers.some((r) => r.username === n)).map((n) => ({ username: n }))] as typeof resellers;
+  const list = allSellers.filter((r) => !gone[r.username] && (only === "all" || (only === "vip") === members.has(r.username)) && (!q.trim() || r.username.toLowerCase().includes(q.trim().toLowerCase())));
+
+  async function promote() {
+    const names = promoteText.split(/[\s,]+/).map((n) => n.trim()).filter(Boolean);
+    if (!names.length) return;
+    await act({ action: "promote", usernames: names }, `${names.length} user(s) are now VIP sellers. Set their private price in step 2.`);
+    setAdded((a) => Array.from(new Set([...a, ...names])));
+    setPromoteText("");
+  }
 
   async function act(body: unknown, ok: string) {
     setBusy(true); setMsg(null);
@@ -71,7 +82,7 @@ export default function VipRoleManager({ resellers }: { resellers: { username: s
 
   const selProd = products.find((p) => p.name === prod) || null;
   const draftFilled = selProd ? selProd.tiers.filter((t) => (privDraft[t.duration] ?? "").trim() !== "") : [];
-  const liveResellers = resellers.filter((r) => !gone[r.username]);
+  const liveResellers = allSellers.filter((r) => !gone[r.username]);
   const vipResellers = liveResellers.filter((r) => members.has(r.username));
   const privSet = new Set(privUsers);
   const vipWithPrivate = vipResellers.filter((r) => privSet.has(r.username)).length;
@@ -88,6 +99,13 @@ export default function VipRoleManager({ resellers }: { resellers: { username: s
 
       <div className={card}>
         <h3 className="flex items-center gap-2 text-base font-bold text-amber-300"><Users className="h-5 w-5" />1 · Choose VIP sellers</h3>
+        <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
+          <div className="text-xs font-bold text-amber-200">Add normal / bot users as VIP seller</div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <input value={promoteText} onChange={(e) => setPromoteText(e.target.value)} placeholder="Usernames (space or comma)" className="min-w-[200px] flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none" />
+            <button disabled={busy || !promoteText.trim()} onClick={promote} className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-bold text-black disabled:opacity-40">Make VIP seller</button>
+          </div>
+        </div>
         <p className="mt-1 text-xs text-slate-400">Tap a seller to make them VIP or take it away. VIP sellers see &quot;VIP Seller&quot; in their profile and pay the VIP price.</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <div className="relative min-w-[160px] flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search seller…" className={`${input} w-full pl-9`} /></div>

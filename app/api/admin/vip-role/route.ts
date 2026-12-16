@@ -47,7 +47,24 @@ export async function POST(request: NextRequest) {
   const v = await loadVipRole(tenantId);
 
   try {
-    if (action === "add" || action === "remove") {
+    if (action === "promote") {
+      // any normal user (website or bot) -> reseller + VIP
+      const names: string[] = Array.isArray(b?.usernames) ? Array.from(new Set(b.usernames.map((n: any) => String(n ?? "").trim()).filter(Boolean))) as string[] : [];
+      if (!names.length) return fail("Type at least one username.");
+      if (names.length > 100) return fail("Too many at once.");
+      const db = tdb(tenantId);
+      const found = await db.from("users").select("username,role").in("username", names);
+      if (found.error) return fail("Could not look up the users.", 500);
+      const rows = (found.data ?? []) as { username: string; role: string }[];
+      const have = new Set(rows.map((r) => r.username));
+      const missing = names.filter((n) => !have.has(n));
+      if (missing.length) return fail(`User not found: ${missing.slice(0, 5).join(", ")}`);
+      const blocked = rows.filter((r) => r.role !== "user" && r.role !== "reseller");
+      if (blocked.length) return fail(`Cannot change: ${blocked.slice(0, 5).map((r) => r.username).join(", ")}`);
+      const up = await db.from("users").update({ role: "reseller" }).in("username", names).eq("role", "user");
+      if (up.error) return fail("Could not change the role.", 500);
+      v.users = Array.from(new Set([...v.users, ...names]));
+    } else if (action === "add" || action === "remove") {
       const all = await resellerNames(tenantId);
       const wanted: string[] = b?.usernames === "ALL" ? all : Array.isArray(b?.usernames) ? b.usernames.map((n: any) => String(n ?? "").trim()).filter(Boolean) : [];
       if (!wanted.length) return fail("Choose at least one reseller.");
