@@ -5,6 +5,7 @@
  * Pure client-side decoration. It never reads or writes any account/payment data.
  */
 import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 
 type S = {
   name: string; emoji: string; c1: string; c2: string; glow: string; lights: string[];
@@ -46,6 +47,15 @@ html[data-season] body::before{content:"";position:fixed;inset:0;z-index:0;point
 
 export function SeasonFX({ season, store }: { season: string; store: string }) {
   const s = SEASON_INFO[season];
+  const path = usePathname();
+  const origDesign = useRef<string | null>(null);
+  // the admin panel is always dark: switch the store design off there so light designs never make it unreadable
+  useEffect(() => {
+    const el = document.documentElement;
+    if (origDesign.current === null) origDesign.current = el.getAttribute("data-design") || "classic";
+    if ((path || "").startsWith("/admin")) el.setAttribute("data-design", "classic");
+    else el.setAttribute("data-design", origDesign.current);
+  }, [path]);
   const cv = useRef<HTMLCanvasElement>(null);
   const [welcome, setWelcome] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
