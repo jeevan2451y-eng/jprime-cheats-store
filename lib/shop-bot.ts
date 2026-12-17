@@ -22,7 +22,7 @@ import { loadResetItems, publicMsg } from "@/lib/key-reset";
 import { sarifConfigured, sarifReset, sarifResetApis } from "@/lib/sarif";
 
 export type BotFeatures = { shop: boolean; orders: boolean; topup: boolean; reset: boolean; reseller: boolean; vip: boolean };
-export type BotConfig = { enabled: boolean; token: string; secret: string; botUsername: string; welcome: string; support: string; howto: string; channel: string; fileChannel: string; labels: Record<string, string>; texts: Record<string, string>; maintenance: boolean; askPhone: boolean; buttonColor: string; vipPrice: number; vipMinOn: boolean; vipMin: number; storeName: string; colors: Record<string, string>; order: string[]; layout: string; website: boolean; features: BotFeatures };
+export type BotConfig = { enabled: boolean; token: string; secret: string; botUsername: string; welcome: string; support: string; howto: string; channel: string; fileChannel: string; labels: Record<string, string>; texts: Record<string, string>; maintenance: boolean; askPhone: boolean; buttonColor: string; vipPrice: number; vipMinOn: boolean; vipMin: number; autoRole: "" | "reseller" | "vip"; storeName: string; colors: Record<string, string>; order: string[]; layout: string; website: boolean; features: BotFeatures };
 export const LABEL_KEYS = ["vip", "shop", "topup", "profile", "orders", "reseller", "support", "howto", "signin", "signout", "website", "channel", "files"] as const;
 export const cleanLabels = (v: any): Record<string, string> => { const o: Record<string, string> = {}; for (const k of LABEL_KEYS) { const t = String(v?.[k] ?? "").replace(/[\u0000-\u001f<>&]/g, "").trim().slice(0, 24); if (t) o[k] = t; } return o; };
 /** Main-menu buttons the store can re-order and colour. "signin" also stands for Sign out. */
@@ -55,6 +55,7 @@ export async function loadBotConfig(tenantId: string): Promise<BotConfig> {
     maintenance: v.maintenance === true,
     buttonColor: ["primary", "success", "danger"].includes(v.buttonColor) ? v.buttonColor : "",
     vipMinOn: v.vipMinOn === true,
+    autoRole: v.autoRole === "vip" ? "vip" : v.autoRole === "reseller" ? "reseller" : "",
     vipMin: Number.isFinite(Number(v.vipMin)) && Number(v.vipMin) >= 1 && Number(v.vipMin) <= 50000 ? Math.round(Number(v.vipMin)) : 0,
     vipPrice: Number.isFinite(Number(v.vipPrice)) && Number(v.vipPrice) >= 1 && Number(v.vipPrice) <= 100000 ? Math.round(Number(v.vipPrice)) : 0,
     storeName: cleanStoreName(v.storeName),
@@ -683,6 +684,22 @@ async function vipDo(ctx: Ctx) {
   } finally { release(lock); }
 }
 
+/** "Make everyone reseller / VIP" is ON: every new (or old) bot customer is upgraded automatically. */
+async function autoPromote(tenantId: string, mode: "reseller" | "vip", user: NonNullable<Linked>): Promise<NonNullable<Linked>> {
+  try {
+    let u = user;
+    if (u.role === "user") {
+      const up = await tdb(tenantId).from("users").update({ role: "reseller" }).eq("username", u.username).eq("role", "user").select("id");
+      if (!up.error && Array.isArray(up.data) && up.data.length === 1) u = { ...u, role: "reseller" };
+    }
+    if (mode === "vip" && u.role === "reseller") {
+      const v = await loadVipRole(tenantId);
+      if (!isVipUser(v, u.username)) await saveVipRole(tenantId, { ...v, users: [...v.users, u.username] });
+    }
+    return u;
+  } catch { return user; }
+}
+
 /** Bot-only stores (website OFF): the customer's Telegram account becomes a store account automatically. */
 async function ensureBotAccount(tenantId: string, chatId: number, tg: string): Promise<Linked> {
   const db = tdb(tenantId);
@@ -790,6 +807,7 @@ export async function handleBotUpdate(tenant: Tenant, cfg: BotConfig, update: an
   const [lang, user0] = await Promise.all([getLang(tenant.id, chatId), getLinked(tenant.id, chatId)]);
   let user = user0;
   if (!user && !cfg.website) user = await ensureBotAccount(tenant.id, chatId, tgName);
+  if (user && cfg.autoRole) user = await autoPromote(tenant.id, cfg.autoRole, user);
   else if (user && tgName && user.tg !== tgName) { user = { ...user, tg: tgName }; await setLinked(tenant.id, chatId, user.username, tgName); }
   const site = await storeSiteUrl(tenant.id);
   const isOwner = (await loadOwners(tenant.id)).includes(chatId);

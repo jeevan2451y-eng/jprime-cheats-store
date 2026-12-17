@@ -18,7 +18,7 @@ const TOKEN_RE = /^\d{5,15}:[A-Za-z0-9_-]{30,60}$/;
 
 async function view(c: Awaited<ReturnType<typeof loadBotConfig>>, isOwner: boolean, tenantId: string, withAll = false) {
   const o = await getStoreOptions(tenantId);
-  return { success: true, isOwner, connected: !!c.token && c.enabled, botUsername: c.botUsername, welcome: c.welcome || DEFAULT_WELCOME, support: c.support, howto: c.howto, channel: c.channel, fileChannel: c.fileChannel, labels: c.labels, texts: { ...DEFAULT_TEXTS, ...c.texts }, defaults: { welcome: DEFAULT_WELCOME, ...DEFAULT_TEXTS }, buttonColor: c.buttonColor, storeName: c.storeName, vipPrice: c.vipPrice, vipMinOn: c.vipMinOn, vipMin: c.vipMin, colors: c.colors, order: c.order, layout: c.layout, brandName: (await tenantById(tenantId))?.brandName || "", owners: (await loadOwners(tenantId)).length, maintenance: c.maintenance, askPhone: c.askPhone, website: c.website, features: c.features, upgradePrice: o.upgradePrice, ...(withAll && isOwner ? { bots: await listShopBots().catch(() => []) } : {}) };
+  return { success: true, isOwner, connected: !!c.token && c.enabled, botUsername: c.botUsername, welcome: c.welcome || DEFAULT_WELCOME, support: c.support, howto: c.howto, channel: c.channel, fileChannel: c.fileChannel, labels: c.labels, texts: { ...DEFAULT_TEXTS, ...c.texts }, defaults: { welcome: DEFAULT_WELCOME, ...DEFAULT_TEXTS }, buttonColor: c.buttonColor, storeName: c.storeName, vipPrice: c.vipPrice, vipMinOn: c.vipMinOn, vipMin: c.vipMin, autoRole: c.autoRole, colors: c.colors, order: c.order, layout: c.layout, brandName: (await tenantById(tenantId))?.brandName || "", owners: (await loadOwners(tenantId)).length, maintenance: c.maintenance, askPhone: c.askPhone, website: c.website, features: c.features, upgradePrice: o.upgradePrice, ...(withAll && isOwner ? { bots: await listShopBots().catch(() => []) } : {}) };
 }
 
 /** Store admin: connect / control THIS store's Telegram shop bot. The token never leaves the server. */
@@ -139,7 +139,13 @@ export async function POST(request: NextRequest) {
       await saveVipRole(tenantId, v);
       vipCount = names.length;
     }
-    return NextResponse.json({ success: true, resellers: Array.isArray(up.data) ? up.data.length : 0, vip: vipCount }, { headers: NO_STORE });
+    // keep it ON: new customers are upgraded automatically too (turn off with "auto_off")
+    await saveBotConfig(tenantId, { ...cfg, autoRole: action === "all_vip" ? "vip" : "reseller" });
+    return NextResponse.json({ success: true, resellers: Array.isArray(up.data) ? up.data.length : 0, vip: vipCount, autoRole: action === "all_vip" ? "vip" : "reseller" }, { headers: NO_STORE });
+  }
+  if (action === "auto_off") {
+    await saveBotConfig(tenantId, { ...cfg, autoRole: "" });
+    return NextResponse.json({ success: true, autoRole: "" }, { headers: NO_STORE });
   }
   if (action === "owner_code") {
     if (!cfg.token || !cfg.enabled) return fail("Connect the bot first.");
@@ -173,7 +179,7 @@ export async function POST(request: NextRequest) {
     if (cfg.token) await tgApi(cfg.token, "deleteWebhook", {});
     // delete = forget the token AND every bot setting
     const next = action === "delete"
-      ? { enabled: false, token: "", secret: "", botUsername: "", welcome: "", support: "", howto: "", channel: "", fileChannel: "", labels: {}, texts: {}, buttonColor: "", vipPrice: 0, vipMinOn: false, vipMin: 0, storeName: "", colors: {}, order: [], layout: "", maintenance: false, askPhone: true, website: true, features: { shop: true, orders: true, topup: true, reset: false, reseller: false, vip: false } }
+      ? { enabled: false, token: "", secret: "", botUsername: "", welcome: "", support: "", howto: "", channel: "", fileChannel: "", labels: {}, texts: {}, buttonColor: "", vipPrice: 0, vipMinOn: false, vipMin: 0, autoRole: "" as const, storeName: "", colors: {}, order: [], layout: "", maintenance: false, askPhone: true, website: true, features: { shop: true, orders: true, topup: true, reset: false, reseller: false, vip: false } }
       : { ...cfg, token: "", secret: "", enabled: false, botUsername: "" };
     await saveBotConfig(tenantId, next);
     return NextResponse.json(await view(next, isOwner, tenantId, true), { headers: NO_STORE });

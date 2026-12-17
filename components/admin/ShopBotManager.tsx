@@ -26,6 +26,7 @@ export default function ShopBotManager() {
   const [useBot, setUseBot] = useState(true);
   const [vipMinOn, setVipMinOn] = useState(false);
   const [vipMin, setVipMin] = useState("");
+  const [autoRole, setAutoRole] = useState("");
   const ROWS = [["shop", "🛍 Store"], ["profile", "👤 Profile"], ["orders", "📦 My orders"], ["topup", "💳 Add balance"], ["reset", "🔐 Reset key"], ["reseller", "⭐ Become reseller"], ["vip", "👑 Upgrade to VIP seller"], ["howto", "📘 How to use"], ["support", "🆘 Support"], ["channel", "📢 Main channel"], ["files", "📁 File channel"], ["signin", "🔑 Sign in / Sign out"], ["website", "🌐 Website"]] as [string, string][];
   const [storeName, setStoreName] = useState("");
   const [colors, setColors] = useState<Record<string, string>>({});
@@ -50,7 +51,7 @@ export default function ShopBotManager() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  function apply(j: any) { setV(j); setWelcome(j.welcome || ""); setSupport(j.support || ""); setHowto(j.howto || ""); setChannel(j.channel || ""); setFileChannel(j.fileChannel || ""); setLabels(j.labels || {}); setWebsite(j.website !== false); setMaint(j.maintenance === true); setColor(j.buttonColor || ""); setStoreName(j.storeName || ""); setVipPrice(String(j.vipPrice || "")); setVipMinOn(j.vipMinOn === true); setVipMin(String(j.vipMin || "")); setColors(j.colors || {}); setLayout(j.layout || ""); setTouched(Array.isArray(j.order) && j.order.length > 0); setOrder(Array.isArray(j.order) && j.order.length ? [...j.order, ...ROWS.map(([k]) => k).filter((k) => !j.order.includes(k))] : ROWS.map(([k]) => k)); setTexts({ welcome: j.welcome || "", ...(j.texts || {}) }); setAskPhone(j.askPhone !== false); setF(j.features); setPrice(String(j.upgradePrice ?? "")); }
+  function apply(j: any) { setV(j); setWelcome(j.welcome || ""); setSupport(j.support || ""); setHowto(j.howto || ""); setChannel(j.channel || ""); setFileChannel(j.fileChannel || ""); setLabels(j.labels || {}); setWebsite(j.website !== false); setMaint(j.maintenance === true); setColor(j.buttonColor || ""); setStoreName(j.storeName || ""); setVipPrice(String(j.vipPrice || "")); setAutoRole(j.autoRole || ""); setVipMinOn(j.vipMinOn === true); setVipMin(String(j.vipMin || "")); setColors(j.colors || {}); setLayout(j.layout || ""); setTouched(Array.isArray(j.order) && j.order.length > 0); setOrder(Array.isArray(j.order) && j.order.length ? [...j.order, ...ROWS.map(([k]) => k).filter((k) => !j.order.includes(k))] : ROWS.map(([k]) => k)); setTexts({ welcome: j.welcome || "", ...(j.texts || {}) }); setAskPhone(j.askPhone !== false); setF(j.features); setPrice(String(j.upgradePrice ?? "")); }
   useEffect(() => { fetch("/api/admin/shop-bot", { cache: "no-store" }).then((r) => r.json()).then((j) => j.success && apply(j)).catch(() => {}); }, []);
 
   async function call(body: any, ok: string) {
@@ -82,6 +83,7 @@ export default function ShopBotManager() {
     setBusy(true); setMsg(null);
     try {
       const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) })).json();
+      if (j.success) setAutoRole(j.autoRole ?? "");
       setMsg(j.success ? { ok: true, text: `Done. ${j.resellers ?? 0} user(s) became resellers${action === "all_vip" ? `, ${j.vip ?? 0} resellers are VIP now` : ""}.` } : { ok: false, text: j.error || "Failed." });
     } catch { setMsg({ ok: false, text: "Network error." }); }
     setBusy(false);
@@ -232,6 +234,8 @@ export default function ShopBotManager() {
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <button type="button" disabled={busy} onClick={() => bulkRole("all_reseller", "Make EVERY normal user a reseller?")} className="rounded-lg border border-emerald-500/40 px-3 py-1.5 font-semibold text-emerald-300 disabled:opacity-40">Make everyone reseller</button>
           <button type="button" disabled={busy} onClick={() => bulkRole("all_vip", "Make EVERY user a VIP reseller?")} className="rounded-lg border border-amber-500/40 px-3 py-1.5 font-semibold text-amber-300 disabled:opacity-40">Make everyone VIP reseller</button>
+          {autoRole && <button type="button" disabled={busy} onClick={() => bulkRole("auto_off", "Turn off the automatic upgrade for new users?")} className="rounded-lg border border-red-500/40 px-3 py-1.5 font-semibold text-red-300 disabled:opacity-40">Turn OFF auto upgrade</button>}
+          <span className="text-slate-400">{autoRole === "vip" ? "ON: every new bot user becomes VIP reseller automatically." : autoRole === "reseller" ? "ON: every new bot user becomes reseller automatically." : "OFF: new users stay customers."}</span>
         </div>
         {f.reseller && (
           <div className="flex items-center gap-2 text-sm text-slate-200">Reseller upgrade price ₹
