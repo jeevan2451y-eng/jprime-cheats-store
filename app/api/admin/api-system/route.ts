@@ -29,6 +29,7 @@ export async function GET(request: NextRequest) {
     const env3 = !!process.env.SELLER3_API_TOKEN;
     const env4 = !!process.env.SARIF_API_TOKEN;
     const env5 = !!process.env.DRIP_API_TOKEN;
+    const env6 = !!process.env.TAHIRFIX_API_TOKEN;
     return NextResponse.json({
       success: true, owner: true, available: o.available, requests: o.items, hidden: await jprimeHidden(),
       sellers: [
@@ -37,6 +38,7 @@ export async function GET(request: NextRequest) {
         { id: "SELLER3", name: SELLERS.SELLER3.name, connected: env3, stores: o.items.filter((x) => x.status === "approved" && x.assignedSeller === "SELLER3").length },
         { id: "SELLER4", name: SELLERS.SELLER4.name, connected: env4, stores: o.items.filter((x) => x.status === "approved" && x.assignedSeller === "SELLER4").length },
         { id: "SELLER5", name: SELLERS.SELLER5.name, connected: env5, stores: o.items.filter((x) => x.status === "approved" && x.assignedSeller === "SELLER5").length },
+        { id: "SELLER6", name: SELLERS.SELLER6.name, connected: env6, stores: o.items.filter((x) => x.status === "approved" && x.assignedSeller === "SELLER6").length },
       ],
     }, { headers: NO_STORE });
   }

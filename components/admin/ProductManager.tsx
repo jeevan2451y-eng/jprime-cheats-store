@@ -318,6 +318,10 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
           seller5ProductId: String(
             x.seller5ProductId || ""
           ).trim(),
+
+          seller6ProductId: String(
+            x.seller6ProductId || ""
+          ).trim(),
         })),
     };
 
@@ -1461,6 +1465,10 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
                                 <option value="SELLER5">
                                   dripguru
                                 </option>
+
+                                <option value="SELLER6">
+                                  Tahir fix
+                                </option>
                               </>
                             ) : (
                               <>
@@ -1597,6 +1605,22 @@ export default function ProductManager({ isOwner = true }: { isOwner?: boolean }
                               placeholder="62"
                             />
 
+                          </div>
+                        )}
+
+                        {/* SELLER 6 (Tahir fix): numeric product_id from its catalog */}
+
+                        {tier.supplier === "SELLER6" && (
+                          <div className="mt-4">
+                            <label className="text-xs text-zinc-400">
+                              Tahir fix Product ID (number from its catalog, e.g. 2)
+                            </label>
+                            <input
+                              value={tier.seller6ProductId || ""}
+                              onChange={(e) => updateTier(index, "seller6ProductId", e.target.value.replace(/[^0-9]/g, ""))}
+                              className="w-full mt-1 p-3 rounded-xl bg-zinc-950 border border-zinc-800"
+                              placeholder="2"
+                            />
                           </div>
                         )}
 

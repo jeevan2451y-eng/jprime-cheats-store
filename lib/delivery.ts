@@ -6,7 +6,7 @@
  * customer stock counter and the real key reservation all agree with each other.
  */
 
-export type Supplier = "LOCAL" | "SELLER1" | "SELLER2" | "SELLER3" | "SELLER4" | "SELLER5" | "JPRIME";
+export type Supplier = "LOCAL" | "SELLER1" | "SELLER2" | "SELLER3" | "SELLER4" | "SELLER5" | "SELLER6" | "JPRIME";
 export type DeliveryMode = "API" | "LOCAL";
 
 type TierLike = {
@@ -18,6 +18,7 @@ type TierLike = {
   seller3ProductId?: unknown;
   seller4ProductId?: unknown;
   seller5ProductId?: unknown;
+  seller6ProductId?: unknown;
 };
 
 type ProductLike = {
@@ -41,6 +42,7 @@ export function normalizeSupplier(value: unknown): Supplier | null {
   if (s === "SELLER3") return "SELLER3";
   if (s === "SELLER4") return "SELLER4";
   if (s === "SELLER5") return "SELLER5";
+  if (s === "SELLER6") return "SELLER6";
   if (s === "JPRIME" || s === "JPRIMEAPI" || s === "JPRIMESTOCK") return "JPRIME";
   if (s === "LOCAL" || s === "LOCALSTOCK") return "LOCAL";
   return null;
@@ -105,7 +107,7 @@ export function resolveCatalogSupplier(tier: TierLike): SupplierResolution {
  */
 export function deliveryModeForTier(tier: TierLike, productFulfillmentType?: unknown): DeliveryMode {
   const supplier = normalizeSupplier(tier.supplier);
-  if (supplier === "SELLER1" || supplier === "SELLER2" || supplier === "SELLER3" || supplier === "SELLER4" || supplier === "SELLER5" || supplier === "JPRIME") return "API";
+  if (supplier === "SELLER1" || supplier === "SELLER2" || supplier === "SELLER3" || supplier === "SELLER4" || supplier === "SELLER5" || supplier === "SELLER6" || supplier === "JPRIME") return "API";
   if (supplier === "LOCAL") return "LOCAL";
 
   // No explicit supplier (old data): read what the configuration says.

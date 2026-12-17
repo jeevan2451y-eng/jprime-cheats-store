@@ -15,6 +15,7 @@ import {
 import { claimLocalStockKey } from "@/lib/stock";
 import { creditWallet, debitWallet, logWalletTransaction } from "@/lib/wallet";
 import { dripBuyKey } from "@/lib/drip";
+import { tahirFixBuyKey } from "@/lib/tahirfix";
 import { jprimeAccess, jprimeSource, sellerCredsForTenant, stockSourceOf } from "@/lib/api-system";
 
 interface ReleaseProductParams {
@@ -42,6 +43,7 @@ interface CatalogPrice {
   // Sarif team seller (owner store only)
   seller4ProductId?: unknown;
   seller5ProductId?: unknown;
+  seller6ProductId?: unknown;
 
   // JPRIME API stock (co-admin stores): which OWNER product + duration this tier sells
   jprimeProductId?: unknown;
@@ -806,6 +808,12 @@ async function purchaseFromSeller3(
   }
 }
 
+async function purchaseFromSeller6(price: CatalogPrice, productName: string, duration: string, creds?: SellerCreds) {
+  const productId = Number(String(price.seller6ProductId ?? "").trim());
+  if (!Number.isInteger(productId) || productId <= 0) return { success: false, error: `Tahir fix product ID is not configured for "${productName}" - "${duration}".` };
+  return tahirFixBuyKey(productId, creds ? creds.apiKey : undefined);
+}
+
 async function purchaseFromSeller5(price: CatalogPrice, productName: string, duration: string, creds?: SellerCreds) {
   const sku = String(price.seller5ProductId ?? "").trim();
   if (!sku) return { success: false, error: `Drip SKU is not configured for "${productName}" - "${duration}".` };
@@ -836,13 +844,14 @@ async function deliverBySupplier(
 
   if (supplier !== "LOCAL" && tenantId !== OWNER_TENANT_ID) {
     // A co-admin store may only use a seller it was APPROVED for, with ITS OWN key. Never the owner's key.
-    if (supplier !== "SELLER1" && supplier !== "SELLER2" && supplier !== "SELLER3" && supplier !== "SELLER4" && supplier !== "SELLER5") return NOT_CONFIGURED;
+    if (supplier !== "SELLER1" && supplier !== "SELLER2" && supplier !== "SELLER3" && supplier !== "SELLER4" && supplier !== "SELLER5" && supplier !== "SELLER6") return NOT_CONFIGURED;
     const creds = await sellerCredsForTenant(tenantId, supplier);
     if (!creds) return NOT_CONFIGURED;
     if (supplier === "SELLER1") return purchaseFromSeller1(price, productName, duration, creds);
     if (supplier === "SELLER3") return purchaseFromSeller3(price, productName, duration, creds);
     if (supplier === "SELLER4") return purchaseFromSeller4(price, productName, duration, creds);
     if (supplier === "SELLER5") return purchaseFromSeller5(price, productName, duration, creds);
+    if (supplier === "SELLER6") return purchaseFromSeller6(price, productName, duration, creds);
     return purchaseFromSeller2(price, productName, duration, creds);
   }
 
@@ -864,6 +873,10 @@ async function deliverBySupplier(
 
   if (supplier === "SELLER5") {
     return purchaseFromSeller5(price, productName, duration);
+  }
+
+  if (supplier === "SELLER6") {
+    return purchaseFromSeller6(price, productName, duration);
   }
 
   return deliverFromLocalStock(tenantId, productName, duration);
@@ -918,6 +931,8 @@ async function deliverFromJprime(tenantId: string, price: CatalogPrice, storePro
           ? await purchaseFromSeller3(src.tier as CatalogPrice, src.productName, src.duration, creds)
           : src.supplier === "SELLER4"
             ? await purchaseFromSeller4(src.tier as CatalogPrice, src.productName, src.duration, creds)
+          : src.supplier === "SELLER6"
+            ? await purchaseFromSeller6(src.tier as CatalogPrice, src.productName, src.duration, creds)
           : src.supplier === "SELLER5"
             ? await purchaseFromSeller5(src.tier as CatalogPrice, src.productName, src.duration, creds)
           : await purchaseFromSeller2(src.tier as CatalogPrice, src.productName, src.duration, creds);

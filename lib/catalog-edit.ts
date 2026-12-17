@@ -40,6 +40,7 @@ export interface CatalogTier {
 
   // Drip Guru seller: the SKU (items[].apiCode)
   seller5ProductId?: string;
+  seller6ProductId?: string;
 
   // JPRIME API stock (co-admin stores): the OWNER product + duration this tier sells
   jprimeProductId?: string;
@@ -120,6 +121,7 @@ export function normalizeProduct(product: any): CatalogProduct {
               seller3ProductId: String(tier.seller3ProductId || ""),
               seller4ProductId: String(tier.seller4ProductId || ""),
               seller5ProductId: String(tier.seller5ProductId || ""),
+              seller6ProductId: String(tier.seller6ProductId || ""),
 
               ...(explicit === "JPRIME"
                 ? { jprimeProductId: String(tier.jprimeProductId || ""), jprimeDuration: String(tier.jprimeDuration || "") }
@@ -150,6 +152,8 @@ export function routingProblems(product: CatalogProduct): string[] {
       if (!String(tier.seller3ProductId || "").trim()) problems.push(`${label}: tahir seller product ID is empty.`);
     } else if (supplier === "SELLER4") {
       if (!String(tier.seller4ProductId || "").trim()) problems.push(`${label}: Sarif product ID is empty.`);
+    } else if (supplier === "SELLER6") {
+      if (!String(tier.seller6ProductId || "").trim()) problems.push(`${label}: Tahir fix product ID is empty.`);
     } else if (supplier === "SELLER5") {
       if (!String(tier.seller5ProductId || "").trim()) problems.push(`${label}: Drip SKU is empty.`);
     } else if (supplier === "JPRIME") {
