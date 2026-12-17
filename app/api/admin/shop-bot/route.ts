@@ -99,9 +99,11 @@ export async function POST(request: NextRequest) {
     const names = new Set((await listBotProducts(tenantId)).flatMap((g) => g.products.map((p) => p.name)));
     if (!names.has(name)) return fail("Unknown product.");
     const pr = await loadProductPrefs(tenantId);
-    const set = new Set(pr.maint);
+    // first time: start from what the bot shows now (website maintenance), then the bot is independent
+    const seed = pr.maintOwn ? pr.maint : (await listBotProducts(tenantId)).flatMap((g) => g.products.filter((p) => p.botMaint).map((p) => p.name));
+    const set = new Set(seed);
     if (b?.on === true) set.add(name); else set.delete(name);
-    const w = await saveProductPrefs(tenantId, { ...pr, maint: Array.from(set) });
+    const w = await saveProductPrefs(tenantId, { ...pr, maint: Array.from(set), maintOwn: true });
     if (w.error) return fail("Could not save.", 500);
     return NextResponse.json({ success: true, maint: Array.from(set) }, { headers: NO_STORE });
   }
@@ -129,7 +131,7 @@ export async function POST(request: NextRequest) {
     if (typeof prices === "string") return fail(prices);
     if (typeof rprices === "string") return fail(rprices);
     if (typeof vprices === "string") return fail(vprices);
-    const w = await saveProductPrefs(tenantId, { hidden, emoji, hideMaint: b?.hideMaint === true, prices, rprices, vprices, pprices, maint: Array.isArray(b?.maint) ? maintNames : (await loadProductPrefs(tenantId)).maint, useBot: b?.useBot !== false });
+    const w = await saveProductPrefs(tenantId, { hidden, emoji, hideMaint: b?.hideMaint === true, prices, rprices, vprices, pprices, maint: (await loadProductPrefs(tenantId)).maint, maintOwn: (await loadProductPrefs(tenantId)).maintOwn, useBot: b?.useBot !== false });
     if (w.error) return fail("Could not save.", 500);
     return NextResponse.json({ success: true }, { headers: NO_STORE });
   }

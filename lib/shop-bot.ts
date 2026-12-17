@@ -230,7 +230,7 @@ const setState = (tenantId: string, chatId: number, s: State) => writeSetting(te
 /* ---------------- catalogue ---------------- */
 type ShopTier = { duration: string; price: number; web: number; reseller: number | null };
 type ShopProduct = { name: string; category: string; status: string; tiers: ShopTier[]; emoji: string; hidden: boolean };
-export type ProductPrefs = { hidden: string[]; emoji: Record<string, string>; hideMaint: boolean; prices: Record<string, number>; rprices: Record<string, number>; vprices: Record<string, number>; pprices: Record<string, number>; maint: string[]; useBot: boolean };
+export type ProductPrefs = { hidden: string[]; emoji: Record<string, string>; hideMaint: boolean; prices: Record<string, number>; rprices: Record<string, number>; vprices: Record<string, number>; pprices: Record<string, number>; maint: string[]; maintOwn: boolean; useBot: boolean };
 function cleanPriceMap(m: any): Record<string, number> {
   const out: Record<string, number> = {};
   if (m && typeof m === "object") for (const [k, x] of Object.entries(m)) { const n = Number(x); if (Number.isFinite(n) && n >= 1 && n <= 100000) out[String(k).slice(0, 300)] = Math.round(n * 100) / 100; }
@@ -242,7 +242,7 @@ export async function loadProductPrefs(tenantId: string): Promise<ProductPrefs> 
   const emoji: Record<string, string> = {};
   if (v.emoji && typeof v.emoji === "object") for (const [k, e] of Object.entries(v.emoji)) { const t = String(e ?? "").trim().slice(0, 40); if (t) emoji[String(k).slice(0, 200)] = t; }
   const prices = cleanPriceMap(v.prices);
-  return { prices, rprices: cleanPriceMap(v.rprices), vprices: cleanPriceMap(v.vprices), pprices: cleanPriceMap(v.pprices), maint: Array.isArray(v.maint) ? v.maint.map((x: any) => String(x).slice(0, 200)).slice(0, 2000) : [], useBot: v.useBot !== false, hideMaint: v.hideMaint === true, hidden: Array.isArray(v.hidden) ? v.hidden.map((x: any) => String(x).slice(0, 200)).slice(0, 1000) : [], emoji };
+  return { prices, rprices: cleanPriceMap(v.rprices), vprices: cleanPriceMap(v.vprices), pprices: cleanPriceMap(v.pprices), maintOwn: v.maintOwn === true, maint: Array.isArray(v.maint) ? v.maint.map((x: any) => String(x).slice(0, 200)).slice(0, 2000) : [], useBot: v.useBot !== false, hideMaint: v.hideMaint === true, hidden: Array.isArray(v.hidden) ? v.hidden.map((x: any) => String(x).slice(0, 200)).slice(0, 1000) : [], emoji };
 }
 export async function saveProductPrefs(tenantId: string, p: ProductPrefs) { return writeSetting(tenantId, "shop_bot_products", p); }
 const num = (v: unknown) => { const n = parseFloat(String(v ?? "").replace(/[^\d.]/g, "")); return Number.isFinite(n) ? n : 0; };
@@ -257,7 +257,7 @@ async function loadShop(tenantId: string, includeHidden = false): Promise<{ cats
   const over = new Map<string, { p: number; r: number | null }>();
   const maint = new Set<string>(prefs.maint);
   for (const r of ((ov.data as any[]) ?? [])) {
-    if (r.duration === "__status__") { if (Number(r.price_inr) === 1) maint.add(String(r.product_name)); continue; }
+    if (r.duration === "__status__") { if (!prefs.maintOwn && Number(r.price_inr) === 1) maint.add(String(r.product_name)); continue; }
     over.set(`${r.product_name}|${String(r.duration).trim()}`, { p: Number(r.price_inr), r: r.reseller_price != null && Number(r.reseller_price) > 0 ? Number(r.reseller_price) : null });
   }
   const list: ShopProduct[] = [];
@@ -272,8 +272,8 @@ async function loadShop(tenantId: string, includeHidden = false): Promise<{ cats
     }).filter((t: ShopTier) => t.price > 0);
     if (!tiers.length) continue;
     if (!includeHidden && hiddenSet.has(String(row.name))) continue;
-    if (!includeHidden && prefs.hideMaint && (maint.has(String(row.name)) || String(d.status || "").toUpperCase() === "MAINTENANCE")) continue;
-    list.push({ emoji: prefs.emoji[String(row.name)] ?? "", hidden: hiddenSet.has(String(row.name)), name: String(row.name), category: String(d.category || "others"), status: maint.has(String(row.name)) || String(d.status || "").toUpperCase() === "MAINTENANCE" ? "MAINTENANCE" : "ONLINE", tiers });
+    if (!includeHidden && prefs.hideMaint && (maint.has(String(row.name)) || (!prefs.maintOwn && String(d.status || "").toUpperCase() === "MAINTENANCE"))) continue;
+    list.push({ emoji: prefs.emoji[String(row.name)] ?? "", hidden: hiddenSet.has(String(row.name)), name: String(row.name), category: String(d.category || "others"), status: maint.has(String(row.name)) || (!prefs.maintOwn && String(d.status || "").toUpperCase() === "MAINTENANCE") ? "MAINTENANCE" : "ONLINE", tiers });
   }
   const cats = categoriesFor(list.map((p) => p.category)).filter((c) => list.some((p) => p.category === c));
   const byCat: Record<string, ShopProduct[]> = {};
@@ -375,7 +375,7 @@ async function languageMenu(ctx: Ctx) {
 export async function listBotProducts(tenantId: string) {
   const [shop, prefs, vipR] = await Promise.all([loadShop(tenantId, true), loadProductPrefs(tenantId), loadVipRole(tenantId)]);
   const at = (m: Record<string, number>, n: string, d: string) => m[`${n}|${d}`] ?? null;
-  return shop.cats.map((c) => ({ category: c, label: categoryLabel(c), products: shop.byCat[c].map((p) => ({ name: p.name, status: p.status, emoji: p.emoji, hidden: p.hidden, botMaint: prefs.maint.includes(p.name), tiers: p.tiers.map((t) => ({ duration: t.duration, web: t.web, webR: t.reseller ?? null, webV: vipR.prices[`${p.name.trim()}::${t.duration.trim()}`] ?? null, bot: at(prefs.prices, p.name, t.duration), rbot: at(prefs.rprices, p.name, t.duration), vbot: at(prefs.vprices, p.name, t.duration), pbot: at(prefs.pprices, p.name, t.duration) })) })) }));
+  return shop.cats.map((c) => ({ category: c, label: categoryLabel(c), products: shop.byCat[c].map((p) => ({ name: p.name, status: p.status, emoji: p.emoji, hidden: p.hidden, botMaint: p.status === "MAINTENANCE", tiers: p.tiers.map((t) => ({ duration: t.duration, web: t.web, webR: t.reseller ?? null, webV: vipR.prices[`${p.name.trim()}::${t.duration.trim()}`] ?? null, bot: at(prefs.prices, p.name, t.duration), rbot: at(prefs.rprices, p.name, t.duration), vbot: at(prefs.vprices, p.name, t.duration), pbot: at(prefs.pprices, p.name, t.duration) })) })) }));
 }
 
 async function categories(ctx: Ctx) {
@@ -438,6 +438,12 @@ async function botQuote(p: { tenantId: string; username: string; role: string; t
   return own ? { ...q, price: own } : q;
 }
 
+/** Is this product under maintenance IN THE BOT? Once the bot has its own maintenance list it ignores the website status. */
+async function botUnderMaint(tenantId: string, productName: string, websiteStatus: string) {
+  const prefs = await loadProductPrefs(tenantId);
+  return prefs.maintOwn ? prefs.maint.includes(productName) : websiteStatus === "MAINTENANCE";
+}
+
 async function confirmBuy(ctx: Ctx, ci: number, pi: number, ti: number, h: string) {
   if (!ctx.user) return signInPrompt(ctx);
   const shop = await loadShop(ctx.tenant.id);
@@ -447,7 +453,7 @@ async function confirmBuy(ctx: Ctx, ci: number, pi: number, ti: number, h: strin
   if (!p || !t || tag(p.name, t.duration) !== h) return say(ctx, "This list changed. Please open the store again.", [[cb("🛍 Store", "s")]]);
   const q = await botQuote({ tenantId: ctx.tenant.id, username: ctx.user.username, role: ctx.user.role, tier: ctx.user.tier, productName: p.name, duration: t.duration });
   if (!q.ok) return say(ctx, esc(q.error), [[cb("‹ Back", `p:${ci}:${pi}`)]]);
-  if (q.status === "MAINTENANCE") return say(ctx, "🛠 This product is under maintenance.", [[cb("‹ Back", `p:${ci}:${pi}`)]]);
+  if (await botUnderMaint(ctx.tenant.id, p.name, q.status)) return say(ctx, "🛠 This product is under maintenance.", [[cb("‹ Back", `p:${ci}:${pi}`)]]);
   const bal = (await getBalance(ctx.tenant.id, ctx.user.username)) ?? 0;
   const nonce = randomBytes(6).toString("hex");
   await setState(ctx.tenant.id, ctx.chatId, { step: "pay", nonce, name: p.name, duration: t.duration, price: q.price });
@@ -462,7 +468,7 @@ async function confirmBuy(ctx: Ctx, ci: number, pi: number, ti: number, h: strin
 /** Same steps as the website wallet purchase: trusted price, atomic debit, deliver, refund once on failure, history, store alert. */
 async function payNow(ctx: Ctx, nonce: string) {
   if (!ctx.user) return signInPrompt(ctx);
-  const tenantId = ctx.tenant.id, { username, role } = ctx.user;
+  const tenantId = ctx.tenant.id, { username, role, tier } = ctx.user;
   const st = await getState(tenantId, ctx.chatId);
   if (st.step !== "pay" || st.nonce !== nonce) return say(ctx, "This order was already handled or expired.", [[cb("🛍 Store", "s")]]);
   await setState(tenantId, ctx.chatId, {}); // one-time: a repeated tap or Telegram retry can never pay twice
@@ -472,9 +478,9 @@ async function payNow(ctx: Ctx, nonce: string) {
   if (!acquire(lockKey)) return say(ctx, "Another purchase is in progress.", [[cb("‹ Menu", "h")]]);
   try {
     const productName = String(st.name), duration = String(st.duration), shown = Number(st.price);
-    const quote = await botQuote({ tenantId, username, role, productName, duration });
+    const quote = await botQuote({ tenantId, username, role, tier, productName, duration });
     if (!quote.ok) return say(ctx, esc(quote.error), [[cb("‹ Menu", "h")]]);
-    if (quote.status === "MAINTENANCE") return say(ctx, "🛠 This product is under maintenance.", [[cb("‹ Menu", "h")]]);
+    if (await botUnderMaint(tenantId, productName, quote.status)) return say(ctx, "🛠 This product is under maintenance.", [[cb("‹ Menu", "h")]]);
     if (quote.price !== shown) return say(ctx, "The price just changed. Please open the product again.", [[cb("🛍 Store", "s")]]);
     const debit = await debitWallet(tenantId, username, quote.price);
     if (!debit.ok) return say(ctx, debit.reason === "insufficient" ? "Not enough wallet balance." : "Payment could not be processed.", [[cb("‹ Menu", "h")]]);
@@ -497,7 +503,7 @@ async function payNow(ctx: Ctx, nonce: string) {
     const at = new Date().toISOString();
     const h = await tdb(tenantId).from("purchase_history").insert([{ username, product_name: productName, duration, key_code: key, price_paid: String(quote.price), purchased_at: at, created_at: at }]);
     if (h.error) console.error("BOT HISTORY INSERT FAILED:", h.error.message);
-    try { await sendTelegramPurchase({ username, product: productName, duration, amount: quote.price, method: "Wallet", reseller: isResellerRole(role), key, tenantId }); } catch {}
+    try { await sendTelegramPurchase({ username, product: productName, duration, amount: quote.price, method: "Wallet · Telegram bot", reseller: isResellerRole(role), key, tenantId }); } catch {}
     await say(ctx, `✦ ━━ <b>Order complete ✅</b> ━━ ✦\n\n📦 ${esc(productName)}\n⏱ ${esc(duration)}\n\n🔑 <code>${esc(key)}</code>\n\n💰 Wallet left  <b>${money(debit.balance)}</b>`, [[cb("🛍 Store", "s"), cb("‹ Menu", "h")]]);
   } finally {
     release(lockKey);
