@@ -341,25 +341,29 @@ async function profile(ctx: Ctx) {
   const last = rows[0]?.purchased_at ? String(rows[0].purchased_at).slice(0, 10) : "-";
   const reseller = isResellerRole(user.role);
   const L = (k: string) => tx(ctx.lang, k);
+  const roleName = user.tier === "pvt" ? "💎 PVT VVIP Seller" : user.tier === "vip" ? "👑 VIP Seller" : reseller ? "⭐ Reseller" : "🙂 Customer";
+  const line = "━━━━━━━━━━━━━━━━━━";
+  const vmin = await vipMinFor(ctx);
   const text =
-    `╭─ <b>${esc(ctx.cfg.texts.profile || L("YOUR PROFILE"))}</b>\n` +
-    `│\n` +
-    `│ 👤 <b>${esc(user.username)}</b>\n` +
-    (user.tg ? `│ ✈️ ${L("Telegram")} <b>@${esc(user.tg)}</b>\n` : "") +
-    `│ 🏷 ${reseller ? "⭐ " + L("Reseller") : L("Customer")}\n` +
-    `│\n` +
-    `│ 💰 ${L("Wallet")}  <b>${money(bal ?? 0)}</b>\n` +
-    `│ 🧾 ${L("Orders")}  <b>${rows.length}</b>\n` +
-    `│ 💸 ${L("Spent")}  <b>${money(spent)}</b>\n` +
-    `│ 🕒 ${L("Last order")}  <b>${esc(last)}</b>\n` +
-    (since ? `│ 📅 ${L("Member since")}  <b>${esc(since)}</b>\n` : "") +
-    `╰──────────────`;
+    `✦ <b>${esc(ctx.cfg.texts.profile || L("YOUR PROFILE"))}</b> ✦\n${line}\n` +
+    `👤  <b>${esc(user.username)}</b>\n` +
+    (user.tg ? `✈️  @${esc(user.tg)}\n` : "") +
+    `🏷  ${L("Account type")}:  <b>${roleName}</b>\n` +
+    (vmin > 0 ? `📥  ${L("Minimum deposit")}:  <b>${money(vmin)}</b>\n` : "") +
+    `${line}\n` +
+    `💰  ${L("Wallet")}:  <b>${money(bal ?? 0)}</b>\n` +
+    `🧾  ${L("Orders")}:  <b>${rows.length}</b>\n` +
+    `💸  ${L("Spent")}:  <b>${money(spent)}</b>\n` +
+    `🕒  ${L("Last order")}:  <b>${esc(last)}</b>\n` +
+    (since ? `📅  ${L("Member since")}:  <b>${esc(since)}</b>\n` : "") +
+    `${line}`;
   const rws: Btn[][] = [];
   const a: Btn[] = [];
   if (cfg.features.topup && (await topupReady(tenant))) a.push(cb("💳 Add balance", "t"));
   if (cfg.features.orders) a.push(cb("📦 My orders", "o"));
   if (a.length) rws.push(a);
   if (cfg.features.reseller && !reseller && user.role === "user") rws.push([cb("⭐ Become reseller", "rs")]);
+  if (cfg.features.vip && cfg.vipPrice >= 1 && user.tier === "reseller") rws.push([cb("👑 Upgrade to VIP", "vo")]);
   rws.push([cb("‹ Menu", "h")]);
   await say(ctx, text, rws);
 }
@@ -426,15 +430,14 @@ async function botQuote(p: { tenantId: string; username: string; role: string; t
   const realVip = isVipUser(vipR, p.username);
   const tier: BotTier = p.tier ?? (isResellerRole(p.role) ? (realVip ? "vip" : "reseller") : "user");
   const key = `${p.productName}|${p.duration}`;
+  const webVip = vipR.prices[`${p.productName.trim()}::${p.duration.trim()}`];
+  // a bot-only VIP / PVT (not a real VIP on the website) pays the website VIP price when no bot price is typed
+  const vipFallback = realVip ? undefined : (webVip ?? (prefs.useBot ? prefs.rprices[key] : undefined));
   let own: number | undefined;
-  if (prefs.useBot) {
-    own = tier === "user" ? prefs.prices[key]
-      : tier === "reseller" ? prefs.rprices[key]
-      : tier === "vip" ? (prefs.vprices[key] ?? prefs.rprices[key])
-      : (prefs.pprices[key] ?? prefs.vprices[key] ?? prefs.rprices[key]);
-  }
-  // bot-only VIP / PVT (not a real VIP on the website): use the website VIP price when no bot price is typed
-  if (own === undefined && (tier === "vip" || tier === "pvt") && !realVip) own = vipR.prices[`${p.productName.trim()}::${p.duration.trim()}`];
+  if (tier === "user") own = prefs.useBot ? prefs.prices[key] : undefined;
+  else if (tier === "reseller") own = prefs.useBot ? prefs.rprices[key] : undefined;
+  else if (tier === "vip") own = (prefs.useBot ? prefs.vprices[key] : undefined) ?? vipFallback;
+  else own = (prefs.useBot ? (prefs.pprices[key] ?? prefs.vprices[key]) : undefined) ?? vipFallback;
   return own ? { ...q, price: own } : q;
 }
 
