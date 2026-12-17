@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "crypto";
 import { rateLimit, requireTenantAdmin } from "@/lib/auth";
 import { OWNER_TENANT_ID, tenantById } from "@/lib/tenant";
-import { loadOwners, makeOwnerCode, saveOwners, DEFAULT_TEXTS, DEFAULT_WELCOME, cleanLabels, cleanTexts, cleanColors, cleanOrder, cleanLayout, cleanStoreName, listBotProducts, loadBotConfig, loadProductPrefs, saveBotConfig, saveProductPrefs, tgApi } from "@/lib/shop-bot";
+import { botRoleKey, loadOwners, makeOwnerCode, saveOwners, DEFAULT_TEXTS, DEFAULT_WELCOME, cleanLabels, cleanTexts, cleanColors, cleanOrder, cleanLayout, cleanStoreName, listBotProducts, loadBotConfig, loadProductPrefs, saveBotConfig, saveProductPrefs, tgApi } from "@/lib/shop-bot";
 import { creditWallet, debitWallet, logWalletTransaction } from "@/lib/wallet";
-import { tdb, listSettingsByPrefix, writeSetting } from "@/lib/tenant-db";
+import { tdb, listSettingsByPrefix, writeSetting, readSetting } from "@/lib/tenant-db";
 import { getBalance } from "@/lib/wallet";
 import { loadVipRole, saveVipRole } from "@/lib/vip-role";
 import { getStoreOptions, saveStoreOptions } from "@/lib/store-options";
@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
       const u = String(g.result?.username ?? "");
       if (u) { tgOf.set(chat, u); await writeSetting(tenantId, `shopbot_chat:${chat}`, { ...v, tg: u }); }
     }));
-    const users = await Promise.all(linked.map(async ([chat, v]) => ({ chat, phone: phones.get(chat) ?? "", username: String(v.username), tg: String(v.tg || tgOf.get(chat) || ""), role: roleOf.get(String(v.username)) ?? "user", vip: vipSet.has(String(v.username)), balance: (await getBalance(tenantId, String(v.username))) ?? 0 })));
+    const users = await Promise.all(linked.map(async ([chat, v]) => ({ chat, phone: phones.get(chat) ?? "", username: String(v.username), tg: String(v.tg || tgOf.get(chat) || ""), role: roleOf.get(String(v.username)) ?? "user", vip: vipSet.has(String(v.username)), botRole: String((await readSetting(tenantId, botRoleKey(String(v.username)))).data?.value?.role ?? ""), balance: (await getBalance(tenantId, String(v.username))) ?? 0 })));
     return NextResponse.json({ success: true, users }, { headers: NO_STORE });
   }
   if (action === "ledger") {
@@ -100,6 +100,7 @@ export async function POST(request: NextRequest) {
     if (b?.emoji && typeof b.emoji === "object") for (const [k, e] of Object.entries(b.emoji)) { const v = String(e ?? "").trim(); if (v && names.has(k)) { if (v.length > 40 || /[<>]/.test(v)) return fail("Emoji is too long."); emoji[k] = v; } }
     // bot-only prices: { "Product|Duration": rupees }. Empty = same as the website.
     const valid = new Set((await listBotProducts(tenantId)).flatMap((g) => g.products.flatMap((p) => p.tiers.map((t) => `${p.name}|${t.duration}`))));
+    const maintNames = (Array.isArray(b?.maint) ? b.maint : []).map((x: any) => String(x)).filter((n: string) => names.has(n));
     const readMap = (src: any): Record<string, number> | string => {
       const out: Record<string, number> = {};
       if (src && typeof src === "object") for (const [k, x] of Object.entries(src)) {
@@ -111,37 +112,30 @@ export async function POST(request: NextRequest) {
       }
       return out;
     };
-    const prices = readMap(b?.prices), rprices = readMap(b?.rprices), vprices = readMap(b?.vprices);
+    const prices = readMap(b?.prices), rprices = readMap(b?.rprices), vprices = readMap(b?.vprices), pprices = readMap(b?.pprices);
+    if (typeof pprices === "string") return fail(pprices);
     if (typeof prices === "string") return fail(prices);
     if (typeof rprices === "string") return fail(rprices);
     if (typeof vprices === "string") return fail(vprices);
-    const w = await saveProductPrefs(tenantId, { hidden, emoji, hideMaint: b?.hideMaint === true, prices, rprices, vprices, useBot: b?.useBot !== false });
+    const w = await saveProductPrefs(tenantId, { hidden, emoji, hideMaint: b?.hideMaint === true, prices, rprices, vprices, pprices, maint: maintNames, useBot: b?.useBot !== false });
     if (w.error) return fail("Could not save.", 500);
     return NextResponse.json({ success: true }, { headers: NO_STORE });
   }
-  if (action === "all_reseller" || action === "all_vip") {
-    // everyone (plain users) -> reseller; all_vip also makes every reseller VIP. Admin accounts are never touched.
-    const db = tdb(tenantId);
-    const up = await db.from("users").update({ role: "reseller" }).eq("role", "user").select("id");
-    if (up.error) return fail("Could not change the roles.", 500);
-    let vipCount = 0;
-    if (action === "all_vip") {
-      const names: string[] = [];
-      for (let page = 0; page < 50; page++) {
-        const { data, error } = await db.from("users").select("username").eq("role", "reseller").order("username", { ascending: true }).range(page * 1000, page * 1000 + 999);
-        if (error) return fail("Could not read the resellers.", 500);
-        const rows = (data ?? []) as { username: string }[];
-        names.push(...rows.map((r) => r.username));
-        if (rows.length < 1000) break;
-      }
-      const v = await loadVipRole(tenantId);
-      v.users = Array.from(new Set([...v.users, ...names]));
-      await saveVipRole(tenantId, v);
-      vipCount = names.length;
-    }
-    // keep it ON: new customers are upgraded automatically too (turn off with "auto_off")
-    await saveBotConfig(tenantId, { ...cfg, autoRole: action === "all_vip" ? "vip" : "reseller" });
-    return NextResponse.json({ success: true, resellers: Array.isArray(up.data) ? up.data.length : 0, vip: vipCount, autoRole: action === "all_vip" ? "vip" : "reseller" }, { headers: NO_STORE });
+  if (action === "all_reseller" || action === "all_vip" || action === "all_pvt") {
+    // BOT ONLY: nobody's website account is changed. Turn it off and every user is exactly as before.
+    const mode = action === "all_pvt" ? "pvt" : action === "all_vip" ? "vip" : "reseller";
+    await saveBotConfig(tenantId, { ...cfg, autoRole: mode });
+    return NextResponse.json({ success: true, autoRole: mode }, { headers: NO_STORE });
+  }
+  if (action === "bot_role") {
+    // one customer's own bot role ("" = follow the bot default). Bot only.
+    const username = String(b?.username ?? "").trim();
+    const role = String(b?.role ?? "");
+    if (!username || username.length > 80) return fail("Choose a user.");
+    if (role !== "" && role !== "user" && role !== "reseller" && role !== "vip" && role !== "pvt") return fail("Bad role.");
+    const w = await writeSetting(tenantId, botRoleKey(username), { role });
+    if (w.error) return fail("Could not save.", 500);
+    return NextResponse.json({ success: true }, { headers: NO_STORE });
   }
   if (action === "auto_off") {
     await saveBotConfig(tenantId, { ...cfg, autoRole: "" });

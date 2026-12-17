@@ -47,6 +47,80 @@ export async function POST(request: NextRequest) {
   const v = await loadVipRole(tenantId);
 
   try {
+    if (action === "recover_scan") {
+      // Best guess from past purchases: who paid less than the normal price = was a reseller / VIP / had a private price.
+      const since = new Date(Date.now() - 150 * 864e5).toISOString();
+      const rows: { u: string; key: string; name: string; dur: string; price: number; at: string }[] = [];
+      for (let page = 0; page < 40; page++) {
+        const { data, error } = await tdb(tenantId).from("purchase_history").select("username, product_name, duration, price_paid, created_at").gte("created_at", since).order("created_at", { ascending: true }).range(page * 1000, page * 1000 + 999);
+        if (error) return fail("Could not read the purchase history.", 500);
+        const part = (data ?? []) as any[];
+        for (const r of part) {
+          const price = parseFloat(String(r.price_paid ?? "").replace(/[^\d.]/g, ""));
+          if (!r.username || !Number.isFinite(price) || price <= 0) continue;
+          rows.push({ u: String(r.username), key: `${r.product_name}|${String(r.duration).trim()}`, name: String(r.product_name), dur: String(r.duration).trim(), price, at: String(r.created_at ?? "") });
+        }
+        if (part.length < 1000) break;
+      }
+      const retail = new Map<string, number>();
+      for (const r of rows) retail.set(r.key, Math.max(retail.get(r.key) ?? 0, r.price));
+      const low = rows.filter((r) => r.price < (retail.get(r.key) ?? 0) * 0.92);
+      const modeOf = (vals: number[]) => { const c = new Map<number, number>(); for (const v of vals) c.set(v, (c.get(v) ?? 0) + 1); return Array.from(c.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0; };
+      const byKey = new Map<string, number[]>();
+      for (const r of low) byKey.set(r.key, [...(byKey.get(r.key) ?? []), r.price]);
+      const resMode = new Map<string, number>(Array.from(byKey.entries()).map(([k, v]) => [k, modeOf(v)]));
+      const vipR = await loadVipRole(tenantId);
+      const cur = await tdb(tenantId).from("users").select("username, role").in("username", Array.from(new Set(low.map((r) => r.u))).slice(0, 2000));
+      const roleOf = new Map<string, string>(((cur.data ?? []) as any[]).map((x) => [String(x.username), String(x.role)]));
+      const out = new Map<string, { username: string; role: string; vip: boolean; evidence: string; privates: { product: string; duration: string; price: number }[] }>();
+      for (const r of low) {
+        const role = roleOf.get(r.u);
+        if (role !== "user" && role !== "reseller") continue; // never touch admins / unknown
+        const e = out.get(r.u) ?? { username: r.u, role, vip: false, evidence: `paid ₹${r.price} for ${r.name} ${r.dur} (normal ₹${retail.get(r.key)})`, privates: [] };
+        const mode = resMode.get(r.key) ?? 0;
+        if (mode && r.price < mode * 0.98) e.vip = true;
+        out.set(r.u, e);
+      }
+      // private price guess = the last price a VIP-looking user paid, when it differs from the common VIP price
+      const lastByUserKey = new Map<string, typeof rows[number]>();
+      for (const r of rows) lastByUserKey.set(`${r.u}\u0000${r.key}`, r);
+      for (const e of out.values()) {
+        if (!e.vip) continue;
+        for (const r of lastByUserKey.values()) {
+          if (r.u !== e.username) continue;
+          const mode = resMode.get(r.key) ?? 0;
+          const vp = vipR.prices[`${r.name.trim()}::${r.dur}`];
+          if (mode && r.price < mode * 0.98 && !(vp && Math.abs(vp - r.price) < 0.01)) e.privates.push({ product: r.name, duration: r.dur, price: r.price });
+        }
+      }
+      const list = Array.from(out.values()).slice(0, 500);
+      return NextResponse.json({ success: true, list, scanned: rows.length }, { headers: NO_STORE });
+    }
+    if (action === "recover_apply") {
+      const items: { username: string; vip: boolean; privates: { product: string; duration: string; price: number }[] }[] = Array.isArray(b?.items) ? b.items.slice(0, 500) : [];
+      const names = items.map((i) => String(i?.username ?? "")).filter(Boolean);
+      if (!names.length) return fail("Tick at least one user.");
+      const db = tdb(tenantId);
+      for (let i = 0; i < names.length; i += 200) {
+        const up = await db.from("users").update({ role: "reseller" }).in("username", names.slice(i, i + 200)).eq("role", "user");
+        if (up.error) return fail("Could not restore the resellers.", 500);
+      }
+      const vips = items.filter((i) => i.vip).map((i) => String(i.username));
+      const v0 = await loadVipRole(tenantId);
+      v0.users = Array.from(new Set([...v0.users, ...vips]));
+      await saveVipRole(tenantId, v0);
+      const now = new Date().toISOString();
+      const priv: any[] = [];
+      for (const it of items) if (it.vip) for (const p of Array.isArray(it.privates) ? it.privates.slice(0, 200) : []) {
+        const n = Number(p?.price);
+        if (p?.product && p?.duration && Number.isFinite(n) && n > 0) priv.push({ username: String(it.username), product_name: String(p.product), duration: String(p.duration), reseller_price: round2(n), updated_at: now });
+      }
+      for (let i = 0; i < priv.length; i += 500) {
+        const { error } = await db.from("reseller_price_overrides").upsert(priv.slice(i, i + 500), { onConflict: "tenant_id,username,product_name,duration" });
+        if (error) return fail("Could not restore the private prices.", 500);
+      }
+      return NextResponse.json({ success: true, resellers: names.length, vip: vips.length, privates: priv.length }, { headers: NO_STORE });
+    }
     if (action === "promote") {
       // any normal user (website or bot) -> reseller + VIP
       const names: string[] = Array.isArray(b?.usernames) ? Array.from(new Set(b.usernames.map((n: any) => String(n ?? "").trim()).filter(Boolean))) as string[] : [];

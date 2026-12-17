@@ -23,6 +23,8 @@ export default function ShopBotManager() {
   const [bp, setBp] = useState<Record<string, string>>({});
   const [rbp, setRbp] = useState<Record<string, string>>({});
   const [vbp, setVbp] = useState<Record<string, string>>({});
+  const [pbp, setPbp] = useState<Record<string, string>>({});
+  const [mnt, setMnt] = useState<Set<string>>(new Set());
   const [useBot, setUseBot] = useState(true);
   const [vipMinOn, setVipMinOn] = useState(false);
   const [vipMin, setVipMin] = useState("");
@@ -75,7 +77,7 @@ export default function ShopBotManager() {
       setGroups(g); setHideMaint(j.hideMaint === true); setHid(new Set(g.flatMap((x: any) => x.products.filter((p: any) => p.hidden).map((p: any) => p.name))));
       setEmo(Object.fromEntries(g.flatMap((x: any) => x.products.filter((p: any) => p.emoji).map((p: any) => [p.name, p.emoji]))));
       const pick = (f: string) => Object.fromEntries(g.flatMap((x: any) => x.products.flatMap((p: any) => (p.tiers || []).filter((t: any) => t[f] != null).map((t: any) => [`${p.name}|${t.duration}`, String(t[f])]))));
-      setBp(pick("bot")); setRbp(pick("rbot")); setVbp(pick("vbot")); setUseBot(j.useBot !== false);
+      setBp(pick("bot")); setRbp(pick("rbot")); setVbp(pick("vbot")); setPbp(pick("pbot")); setMnt(new Set(g.flatMap((x: any) => x.products.filter((p: any) => p.botMaint).map((p: any) => p.name)))); setUseBot(j.useBot !== false);
     } catch { setGroups([]); }
   }
   async function bulkRole(action: string, ask: string) {
@@ -84,14 +86,14 @@ export default function ShopBotManager() {
     try {
       const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) })).json();
       if (j.success) setAutoRole(j.autoRole ?? "");
-      setMsg(j.success ? { ok: true, text: `Done. ${j.resellers ?? 0} user(s) became resellers${action === "all_vip" ? `, ${j.vip ?? 0} resellers are VIP now` : ""}.` } : { ok: false, text: j.error || "Failed." });
+      setMsg(j.success ? { ok: true, text: action === "auto_off" ? "OFF. Everyone is back to their normal role in the bot." : "ON for the bot only. The website was not changed." } : { ok: false, text: j.error || "Failed." });
     } catch { setMsg({ ok: false, text: "Network error." }); }
     setBusy(false);
   }
   async function saveProducts() {
     setBusy(true); setMsg(null);
     try {
-      const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "products_save", hidden: [...hid], emoji: emo, hideMaint, prices: bp, rprices: rbp, vprices: vbp, useBot }) })).json();
+      const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "products_save", hidden: [...hid], emoji: emo, hideMaint, prices: bp, rprices: rbp, vprices: vbp, pprices: pbp, maint: Array.from(mnt), useBot }) })).json();
       setMsg(j.success ? { ok: true, text: "Bot products saved." } : { ok: false, text: j.error || "Failed." });
     } catch { setMsg({ ok: false, text: "Network error." }); }
     setBusy(false);
@@ -232,10 +234,11 @@ export default function ShopBotManager() {
           <span className="text-xs text-slate-400">(VIP sellers cannot add less than this in the bot. Press Save bot control.)</span>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <button type="button" disabled={busy} onClick={() => bulkRole("all_reseller", "Make EVERY normal user a reseller?")} className="rounded-lg border border-emerald-500/40 px-3 py-1.5 font-semibold text-emerald-300 disabled:opacity-40">Make everyone reseller</button>
-          <button type="button" disabled={busy} onClick={() => bulkRole("all_vip", "Make EVERY user a VIP reseller?")} className="rounded-lg border border-amber-500/40 px-3 py-1.5 font-semibold text-amber-300 disabled:opacity-40">Make everyone VIP reseller</button>
-          {autoRole && <button type="button" disabled={busy} onClick={() => bulkRole("auto_off", "Turn off the automatic upgrade for new users?")} className="rounded-lg border border-red-500/40 px-3 py-1.5 font-semibold text-red-300 disabled:opacity-40">Turn OFF auto upgrade</button>}
-          <span className="text-slate-400">{autoRole === "vip" ? "ON: every new bot user becomes VIP reseller automatically." : autoRole === "reseller" ? "ON: every new bot user becomes reseller automatically." : "OFF: new users stay customers."}</span>
+          <button type="button" disabled={busy} onClick={() => bulkRole("all_reseller", "Bot only: everyone gets RESELLER prices in the bot? (Website is not changed.)")} className="rounded-lg border border-emerald-500/40 px-3 py-1.5 font-semibold text-emerald-300 disabled:opacity-40">Make everyone reseller</button>
+          <button type="button" disabled={busy} onClick={() => bulkRole("all_vip", "Bot only: everyone gets VIP prices in the bot? (Website is not changed.)")} className="rounded-lg border border-amber-500/40 px-3 py-1.5 font-semibold text-amber-300 disabled:opacity-40">Make everyone VVIP seller</button>
+          <button type="button" disabled={busy} onClick={() => bulkRole("all_pvt", "Bot only: everyone gets PVT VVIP prices in the bot? (Website is not changed.)")} className="rounded-lg border border-fuchsia-500/40 px-3 py-1.5 font-semibold text-fuchsia-300 disabled:opacity-40">Make everyone PVT VVIP seller</button>
+          {autoRole && <button type="button" disabled={busy} onClick={() => bulkRole("auto_off", "Turn off the automatic upgrade for new users?")} className="rounded-lg border border-red-500/40 px-3 py-1.5 font-semibold text-red-300 disabled:opacity-40">Turn OFF (back to normal)</button>}
+          <span className="text-slate-400">{autoRole === "pvt" ? "ON (bot only): everyone has PVT VVIP prices in the bot." : autoRole === "vip" ? "ON (bot only): everyone has VIP prices in the bot." : autoRole === "reseller" ? "ON (bot only): everyone has reseller prices in the bot." : "OFF: every user keeps their normal role. The website is never changed by these buttons."}</span>
         </div>
         {f.reseller && (
           <div className="flex items-center gap-2 text-sm text-slate-200">Reseller upgrade price ₹
@@ -276,9 +279,10 @@ export default function ShopBotManager() {
             <div className="mt-2 text-xs font-bold uppercase tracking-wide text-indigo-300">{g.label} ({g.products.length})</div>
             {g.products.map((p: any) => (
               <div key={p.name} className="rounded-lg border border-slate-800 p-2 text-xs text-slate-200">
-                <div className={`font-bold ${hid.has(p.name) ? "text-slate-500 line-through" : ""}`}>{p.status === "MAINTENANCE" ? "🔴 " : ""}{p.name}</div>
+                <div className={`font-bold ${hid.has(p.name) ? "text-slate-500 line-through" : ""}`}>{p.status === "MAINTENANCE" || mnt.has(p.name) ? "🔴 " : ""}{p.name}</div>
                 <div className="mt-1 flex items-center gap-2">
                   <input value={emo[p.name] || ""} onChange={(e) => setEmo({ ...emo, [p.name]: e.target.value })} placeholder="emoji or emoji ID" className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white outline-none" />
+                  <button type="button" onClick={() => { const n = new Set(mnt); n.has(p.name) ? n.delete(p.name) : n.add(p.name); setMnt(n); }} className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-bold ${mnt.has(p.name) ? "border-red-500/50 bg-red-500/15 text-red-300" : "border-emerald-500/40 text-emerald-300"}`}>{mnt.has(p.name) ? "Maint ON" : "Maint OFF"}</button>
                   <label className="flex shrink-0 items-center gap-1"><input type="checkbox" checked={hid.has(p.name)} onChange={(e) => { const n = new Set(hid); e.target.checked ? n.add(p.name) : n.delete(p.name); setHid(n); }} />Hide</label>
                 </div>
                 {(p.tiers || []).length > 0 && (
@@ -287,8 +291,8 @@ export default function ShopBotManager() {
                       <div key={t.duration} className="flex items-center gap-2">
                         <span className="min-w-0 flex-1 truncate">{t.duration}</span>
                         <span className="shrink-0 text-slate-500">web ₹{t.web}</span>
-                        {([["user", bp, setBp], ["reseller", rbp, setRbp], ["VIP", vbp, setVbp]] as any[]).map(([lab, m, set]) => (
-                          <input key={lab} value={m[`${p.name}|${t.duration}`] ?? ""} onChange={(e) => set({ ...m, [`${p.name}|${t.duration}`]: e.target.value.replace(/[^0-9.]/g, "") })} inputMode="decimal" placeholder={`${lab} ₹`} className="w-16 rounded-lg border border-slate-700 bg-slate-900 px-1.5 py-1 text-right text-xs text-white outline-none sm:w-20" />
+                        {([["user", bp, setBp], ["reseller", rbp, setRbp], ["VIP", vbp, setVbp], ["PVT", pbp, setPbp]] as any[]).map(([lab, m, set]) => (
+                          <input key={lab} value={m[`${p.name}|${t.duration}`] ?? ""} onChange={(e) => set({ ...m, [`${p.name}|${t.duration}`]: e.target.value.replace(/[^0-9.]/g, "") })} inputMode="decimal" placeholder={`${lab} ₹`} className="w-14 rounded-lg border border-slate-700 bg-slate-900 px-1 py-1 text-right text-xs text-white outline-none sm:w-[4.5rem]" />
                         ))}
                       </div>
                     ))}
@@ -300,8 +304,8 @@ export default function ShopBotManager() {
         ))}
         {groups && groups.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <button type="button" onClick={() => { const all = groups.flatMap((g: any) => g.products.flatMap((p: any) => (p.tiers || []).map((t: any) => [`${p.name}|${t.duration}`, t] as [string, any]))); setBp(Object.fromEntries(all.map(([k, t]) => [k, String(t.web)]))); setRbp(Object.fromEntries(all.map(([k, t]) => [k, String(t.webR ?? t.web)]))); setVbp(Object.fromEntries(all.map(([k, t]) => [k, String(t.webV ?? t.webR ?? t.web)]))); }} className="rounded-lg border border-slate-600 px-3 py-1.5 text-slate-200">Copy website price for all products</button>
-            <button type="button" onClick={() => { setBp({}); setRbp({}); setVbp({}); }} className="rounded-lg border border-slate-600 px-3 py-1.5 text-slate-200">Clear bot prices (follow the website)</button>
+            <button type="button" onClick={() => { const all = groups.flatMap((g: any) => g.products.flatMap((p: any) => (p.tiers || []).map((t: any) => [`${p.name}|${t.duration}`, t] as [string, any]))); setBp(Object.fromEntries(all.map(([k, t]) => [k, String(t.web)]))); setRbp(Object.fromEntries(all.map(([k, t]) => [k, String(t.webR ?? t.web)]))); setVbp(Object.fromEntries(all.map(([k, t]) => [k, String(t.webV ?? t.webR ?? t.web)]))); setPbp(Object.fromEntries(all.map(([k, t]) => [k, String(t.webV ?? t.webR ?? t.web)]))); }} className="rounded-lg border border-slate-600 px-3 py-1.5 text-slate-200">Copy website price for all products</button>
+            <button type="button" onClick={() => { setBp({}); setRbp({}); setVbp({}); setPbp({}); }} className="rounded-lg border border-slate-600 px-3 py-1.5 text-slate-200">Clear bot prices (follow the website)</button>
             <span className="text-slate-500">Boxes: user / reseller / VIP price in the bot. Empty box = website price for that group. Press Save bot products.</span>
           </div>
         )}
@@ -323,7 +327,7 @@ export default function ShopBotManager() {
             {users.map((u) => (
               <div key={u.chat} className="py-1.5">
                 <button onClick={() => showLedger(u.username)} className="flex w-full items-center justify-between text-left">
-                  <span><b>{u.username}</b> <span className="text-slate-500">· {u.vip && u.role === "reseller" ? "👑 VIP reseller" : u.role}{u.tg ? ` · @${u.tg}` : ""}{u.phone ? ` · ${u.phone}` : ""}</span></span>
+                  <span><b>{u.username}</b> <span className="text-slate-500">· {u.vip && u.role === "reseller" ? "👑 VIP reseller" : u.role}{u.botRole ? ` · bot: ${u.botRole}` : ""}{u.tg ? ` · @${u.tg}` : ""}{u.phone ? ` · ${u.phone}` : ""}</span></span>
                   <span className="font-bold text-emerald-300">₹{u.balance}</span>
                 </button>
                 {open === u.username && (
@@ -332,8 +336,11 @@ export default function ShopBotManager() {
                       <input value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="₹ amount" className={`${field} w-28`} />
                       <button disabled={busy || !amt} onClick={() => userOp({ action: "wallet", op: "add", username: u.username, amount: amt }, u.username)} className="rounded bg-emerald-600 px-2 py-1 font-bold text-white disabled:opacity-40">Add</button>
                       <button disabled={busy || !amt} onClick={() => userOp({ action: "wallet", op: "remove", username: u.username, amount: amt }, u.username)} className="rounded bg-red-600 px-2 py-1 font-bold text-white disabled:opacity-40">Remove</button>
-                      {(u.role === "user" || u.role === "reseller") && !(u.vip && u.role === "reseller") && <button disabled={busy} onClick={() => userOp({ action: "role", username: u.username, role: "vip" }, u.username)} className="rounded bg-amber-500 px-2 py-1 font-bold text-black">👑 Make VIP seller</button>}
-                      {u.vip && u.role === "reseller" && <button disabled={busy} onClick={() => userOp({ action: "role", username: u.username, role: "reseller" }, u.username)} className="rounded bg-slate-600 px-2 py-1 font-bold text-white">Remove VIP</button>}
+                      <label className="flex items-center gap-1">Bot role:
+                        <select value={u.botRole || ""} disabled={busy} onChange={(e) => userOp({ action: "bot_role", username: u.username, role: e.target.value }, u.username)} className="rounded border border-slate-600 bg-slate-900 px-1 py-1 text-white">
+                          <option value="">Follow default</option><option value="user">Customer</option><option value="reseller">Reseller</option><option value="vip">VIP seller</option><option value="pvt">PVT VVIP seller</option>
+                        </select>
+                      </label>
                       {(u.role === "user" || u.role === "reseller") && <button disabled={busy} onClick={() => userOp({ action: "role", username: u.username, role: u.role === "user" ? "reseller" : "user" }, u.username)} className="rounded bg-indigo-600 px-2 py-1 font-bold text-white">Make {u.role === "user" ? "reseller" : "customer"}</button>}
                     </div>
                     {!ledger ? <Loader2 className="h-4 w-4 animate-spin text-slate-400" /> : ledger.length === 0 ? <div className="text-slate-400">No ledger entries.</div> : ledger.map((r, i) => (

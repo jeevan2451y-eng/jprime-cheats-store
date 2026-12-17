@@ -27,6 +27,8 @@ export default function VipRoleManager({ resellers }: { resellers: { username: s
   const [prod, setProd] = useState("");
   const [privDraft, setPrivDraft] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [rec, setRec] = useState<any[] | null>(null);
+  const [recOn, setRecOn] = useState<Record<string, boolean>>({});
   const [promoteText, setPromoteText] = useState("");
   const [added, setAdded] = useState<string[]>([]);
   const [picked, setPicked] = useState<Record<string, boolean>>({});
@@ -52,6 +54,27 @@ export default function VipRoleManager({ resellers }: { resellers: { username: s
   const allSellers = [...resellers, ...added.filter((n) => !resellers.some((r) => r.username === n)).map((n) => ({ username: n }))] as typeof resellers;
   const list = allSellers.filter((r) => !gone[r.username] && (only === "all" || (only === "vip") === members.has(r.username)) && (!q.trim() || r.username.toLowerCase().includes(q.trim().toLowerCase())));
 
+  async function scanRecover() {
+    setBusy(true); setMsg(null);
+    try {
+      const j = await call("/api/admin/vip-role", { action: "recover_scan" });
+      setRec(j.list || []); setRecOn(Object.fromEntries((j.list || []).map((x: any) => [x.username, true])));
+      setMsg({ ok: true, text: `Found ${(j.list || []).length} likely old sellers (from ${j.scanned} purchases).` });
+    } catch (e: any) { setMsg({ ok: false, text: e.message || "Failed." }); }
+    setBusy(false);
+  }
+  async function applyRecover() {
+    const items = (rec || []).filter((x) => recOn[x.username]);
+    if (!items.length) return;
+    if (!confirm(`Restore ${items.length} seller(s)?`)) return;
+    setBusy(true); setMsg(null);
+    try {
+      const j = await call("/api/admin/vip-role", { action: "recover_apply", items });
+      setMsg({ ok: true, text: `Restored ${j.resellers} resellers, ${j.vip} VIP, ${j.privates} private prices. Refresh the page.` });
+      setRec(null);
+    } catch (e: any) { setMsg({ ok: false, text: e.message || "Failed." }); }
+    setBusy(false);
+  }
   async function promote() {
     const names = promoteText.split(/[\s,]+/).map((n) => n.trim()).filter(Boolean);
     if (!names.length) return;
@@ -99,6 +122,24 @@ export default function VipRoleManager({ resellers }: { resellers: { username: s
 
       <div className={card}>
         <h3 className="flex items-center gap-2 text-base font-bold text-amber-300"><Users className="h-5 w-5" />1 · Choose VIP sellers</h3>
+        <div className="mt-3 rounded-lg border border-sky-500/30 bg-sky-500/5 p-3 text-xs text-slate-200">
+          <div className="font-bold text-sky-200">Recover old resellers / VIP / private prices</div>
+          <div className="mt-1 text-slate-400">Reads the last 5 months of purchases: who paid less than the normal price was a seller. It is a best guess, so check the list before you restore.</div>
+          <button disabled={busy} onClick={scanRecover} className="mt-2 rounded-lg bg-sky-600 px-3 py-1.5 font-bold text-white disabled:opacity-40">Find old sellers</button>
+          {rec && (
+            <div className="mt-2 space-y-1">
+              <div className="max-h-72 space-y-1 overflow-y-auto">
+                {rec.map((x) => (
+                  <label key={x.username} className="flex items-start gap-2 rounded border border-slate-800 p-1.5">
+                    <input type="checkbox" checked={!!recOn[x.username]} onChange={(e) => setRecOn({ ...recOn, [x.username]: e.target.checked })} />
+                    <span><b>{x.username}</b> · {x.vip ? "👑 VIP" : "Reseller"}{x.privates.length ? ` · ${x.privates.length} private price(s)` : ""}<br /><span className="text-slate-500">{x.evidence}</span></span>
+                  </label>
+                ))}
+              </div>
+              <button disabled={busy} onClick={applyRecover} className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white disabled:opacity-40">Restore ticked</button>
+            </div>
+          )}
+        </div>
         <p className="mt-1 text-xs text-slate-400">Tap a seller to make them VIP or take it away. VIP sellers see &quot;VIP Seller&quot; in their profile and pay the VIP price.</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <div className="relative min-w-[160px] flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search seller…" className={`${input} w-full pl-9`} /></div>
