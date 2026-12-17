@@ -22,7 +22,7 @@ import { loadResetItems, publicMsg } from "@/lib/key-reset";
 import { sarifConfigured, sarifReset, sarifResetApis } from "@/lib/sarif";
 
 export type BotFeatures = { shop: boolean; orders: boolean; topup: boolean; reset: boolean; reseller: boolean; vip: boolean };
-export type BotConfig = { enabled: boolean; token: string; secret: string; botUsername: string; welcome: string; support: string; howto: string; channel: string; fileChannel: string; labels: Record<string, string>; texts: Record<string, string>; maintenance: boolean; askPhone: boolean; buttonColor: string; vipPrice: number; storeName: string; colors: Record<string, string>; order: string[]; layout: string; website: boolean; features: BotFeatures };
+export type BotConfig = { enabled: boolean; token: string; secret: string; botUsername: string; welcome: string; support: string; howto: string; channel: string; fileChannel: string; labels: Record<string, string>; texts: Record<string, string>; maintenance: boolean; askPhone: boolean; buttonColor: string; vipPrice: number; vipMinOn: boolean; vipMin: number; storeName: string; colors: Record<string, string>; order: string[]; layout: string; website: boolean; features: BotFeatures };
 export const LABEL_KEYS = ["vip", "shop", "topup", "profile", "orders", "reseller", "support", "howto", "signin", "signout", "website", "channel", "files"] as const;
 export const cleanLabels = (v: any): Record<string, string> => { const o: Record<string, string> = {}; for (const k of LABEL_KEYS) { const t = String(v?.[k] ?? "").replace(/[\u0000-\u001f<>&]/g, "").trim().slice(0, 24); if (t) o[k] = t; } return o; };
 /** Main-menu buttons the store can re-order and colour. "signin" also stands for Sign out. */
@@ -54,6 +54,8 @@ export async function loadBotConfig(tenantId: string): Promise<BotConfig> {
     texts: cleanTexts(v.texts),
     maintenance: v.maintenance === true,
     buttonColor: ["primary", "success", "danger"].includes(v.buttonColor) ? v.buttonColor : "",
+    vipMinOn: v.vipMinOn === true,
+    vipMin: Number.isFinite(Number(v.vipMin)) && Number(v.vipMin) >= 1 && Number(v.vipMin) <= 50000 ? Math.round(Number(v.vipMin)) : 0,
     vipPrice: Number.isFinite(Number(v.vipPrice)) && Number(v.vipPrice) >= 1 && Number(v.vipPrice) <= 100000 ? Math.round(Number(v.vipPrice)) : 0,
     storeName: cleanStoreName(v.storeName),
     colors: cleanColors(v.colors),
@@ -226,15 +228,19 @@ const setState = (tenantId: string, chatId: number, s: State) => writeSetting(te
 /* ---------------- catalogue ---------------- */
 type ShopTier = { duration: string; price: number; web: number; reseller: number | null };
 type ShopProduct = { name: string; category: string; status: string; tiers: ShopTier[]; emoji: string; hidden: boolean };
-export type ProductPrefs = { hidden: string[]; emoji: Record<string, string>; hideMaint: boolean; prices: Record<string, number> };
+export type ProductPrefs = { hidden: string[]; emoji: Record<string, string>; hideMaint: boolean; prices: Record<string, number>; rprices: Record<string, number>; vprices: Record<string, number>; useBot: boolean };
+function cleanPriceMap(m: any): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (m && typeof m === "object") for (const [k, x] of Object.entries(m)) { const n = Number(x); if (Number.isFinite(n) && n >= 1 && n <= 100000) out[String(k).slice(0, 300)] = Math.round(n * 100) / 100; }
+  return out;
+}
 export async function loadProductPrefs(tenantId: string): Promise<ProductPrefs> {
   const r = await readSetting(tenantId, "shop_bot_products");
   const v: any = r.data?.value ?? {};
   const emoji: Record<string, string> = {};
   if (v.emoji && typeof v.emoji === "object") for (const [k, e] of Object.entries(v.emoji)) { const t = String(e ?? "").trim().slice(0, 40); if (t) emoji[String(k).slice(0, 200)] = t; }
-  const prices: Record<string, number> = {};
-  if (v.prices && typeof v.prices === "object") for (const [k, x] of Object.entries(v.prices)) { const n = Number(x); if (Number.isFinite(n) && n >= 1 && n <= 100000) prices[String(k).slice(0, 300)] = Math.round(n * 100) / 100; }
-  return { prices, hideMaint: v.hideMaint === true, hidden: Array.isArray(v.hidden) ? v.hidden.map((x: any) => String(x).slice(0, 200)).slice(0, 1000) : [], emoji };
+  const prices = cleanPriceMap(v.prices);
+  return { prices, rprices: cleanPriceMap(v.rprices), vprices: cleanPriceMap(v.vprices), useBot: v.useBot !== false, hideMaint: v.hideMaint === true, hidden: Array.isArray(v.hidden) ? v.hidden.map((x: any) => String(x).slice(0, 200)).slice(0, 1000) : [], emoji };
 }
 export async function saveProductPrefs(tenantId: string, p: ProductPrefs) { return writeSetting(tenantId, "shop_bot_products", p); }
 const num = (v: unknown) => { const n = parseFloat(String(v ?? "").replace(/[^\d.]/g, "")); return Number.isFinite(n) ? n : 0; };
@@ -260,7 +266,7 @@ async function loadShop(tenantId: string, includeHidden = false): Promise<{ cats
       const o = over.get(`${row.name}|${String(t.duration).trim()}`);
       const dur = String(t.duration).trim();
       const web = o && Number.isFinite(o.p) && o.p > 0 ? o.p : num(t.priceINR);
-      return { duration: dur, web, price: prefs.prices[`${row.name}|${dur}`] ?? web, reseller: o?.r ?? (t.resellerPrice ? num(t.resellerPrice) : null) };
+      return { duration: dur, web, price: prefs.useBot ? (prefs.prices[`${row.name}|${dur}`] ?? web) : web, reseller: o?.r ?? (t.resellerPrice ? num(t.resellerPrice) : null) };
     }).filter((t: ShopTier) => t.price > 0);
     if (!tiers.length) continue;
     if (!includeHidden && hiddenSet.has(String(row.name))) continue;
@@ -365,8 +371,9 @@ async function languageMenu(ctx: Ctx) {
 
 /** Admin view: every product grouped by section, with its bot emoji and hidden flag. */
 export async function listBotProducts(tenantId: string) {
-  const shop = await loadShop(tenantId, true);
-  return shop.cats.map((c) => ({ category: c, label: categoryLabel(c), products: shop.byCat[c].map((p) => ({ name: p.name, status: p.status, emoji: p.emoji, hidden: p.hidden, tiers: p.tiers.map((t) => ({ duration: t.duration, web: t.web, bot: t.price !== t.web ? t.price : null })) })) }));
+  const [shop, prefs] = await Promise.all([loadShop(tenantId, true), loadProductPrefs(tenantId)]);
+  const at = (m: Record<string, number>, n: string, d: string) => m[`${n}|${d}`] ?? null;
+  return shop.cats.map((c) => ({ category: c, label: categoryLabel(c), products: shop.byCat[c].map((p) => ({ name: p.name, status: p.status, emoji: p.emoji, hidden: p.hidden, tiers: p.tiers.map((t) => ({ duration: t.duration, web: t.web, bot: at(prefs.prices, p.name, t.duration), rbot: at(prefs.rprices, p.name, t.duration), vbot: at(prefs.vprices, p.name, t.duration) })) })) }));
 }
 
 async function categories(ctx: Ctx) {
@@ -402,17 +409,24 @@ async function productPage(ctx: Ctx, ci: number, pi: number) {
   if (!p) return categories(ctx);
   const reseller = !!ctx.user && isResellerRole(ctx.user.role);
   if (p.status === "MAINTENANCE") return say(ctx, `✦ ━━ <b>${esc(p.name)}</b> ━━ ✦\n\n🔴 Under maintenance. Please check back soon.`, [[cb("‹ Back", `c:${ci}:0`)]]);
-  const rows: Btn[][] = p.tiers.slice(0, 12).map((t, ti) => [cb(`${t.duration}  ·  ${money(reseller && t.reseller ? t.reseller : t.price)}`, `b:${ci}:${pi}:${ti}:${tag(p.name, t.duration)}`)]);
+  const shown = p.tiers.slice(0, 12);
+  const live = reseller && ctx.user ? await Promise.all(shown.map((t) => botQuote({ tenantId: ctx.tenant.id, username: ctx.user!.username, role: ctx.user!.role, productName: p.name, duration: t.duration }))) : null;
+  const rows: Btn[][] = shown.map((t, ti) => { const lq: any = live?.[ti]; const price = lq?.ok ? lq.price : reseller && t.reseller ? t.reseller : t.price; return [cb(`${t.duration}  ·  ${money(price)}`, `b:${ci}:${pi}:${ti}:${tag(p.name, t.duration)}`)]; });
   rows.push([cb("‹ Back", `c:${ci}:0`)]);
   await say(ctx, `✦ ━━ <b>${esc(p.name)}</b> ━━ ✦\nPick a plan`, rows);
 }
 
-/** Trusted quote + this bot's own price for plain customers (resellers / VIP keep their own prices). */
+/** Trusted quote, then this bot's own price for the buyer's group (customer / reseller / VIP) when "use bot prices" is on. */
 async function botQuote(p: { tenantId: string; username: string; role: string; productName: string; duration: string }) {
   const q = await getTrustedQuote(p);
-  if (!q.ok || isResellerRole(p.role)) return q;
+  if (!q.ok) return q;
   const prefs = await loadProductPrefs(p.tenantId);
-  const own = prefs.prices[`${p.productName}|${p.duration}`];
+  if (!prefs.useBot) return q;
+  const key = `${p.productName}|${p.duration}`;
+  let own: number | undefined;
+  if (!isResellerRole(p.role)) own = prefs.prices[key];
+  else if (isVipUser(await loadVipRole(p.tenantId), p.username)) own = prefs.vprices[key] ?? prefs.rprices[key];
+  else own = prefs.rprices[key];
   return own ? { ...q, price: own } : q;
 }
 
@@ -514,16 +528,24 @@ async function topupReady(tenant: Tenant): Promise<boolean> {
   try { return tenant.id === OWNER_TENANT_ID ? true : await tenantGatewayReady(tenant.id); } catch { return false; }
 }
 
+/** Minimum deposit for VIP sellers (0 = none). */
+async function vipMinFor(ctx: Ctx): Promise<number> {
+  const { cfg, user, tenant } = ctx;
+  if (!user || !cfg.vipMinOn || cfg.vipMin < 1 || user.role !== "reseller") return 0;
+  return isVipUser(await loadVipRole(tenant.id), user.username) ? cfg.vipMin : 0;
+}
 async function topupMenu(ctx: Ctx) {
   if (!ctx.user) return signInPrompt(ctx);
   if (!(await topupReady(ctx.tenant))) return say(ctx, "Payments are not set up for this store yet.", [[cb("‹ Menu", "h")]]);
   const bal = (await getBalance(ctx.tenant.id, ctx.user.username)) ?? 0;
-  const amts = [50, 100, 200, 500, 1000, 2000];
+  const vmin = await vipMinFor(ctx);
+  const amts = [50, 100, 200, 500, 1000, 2000].filter((a) => a >= vmin);
+  if (vmin > 0 && !amts.includes(vmin)) amts.unshift(vmin);
   const rows: Btn[][] = [];
   for (let i = 0; i < amts.length; i += 3) rows.push(amts.slice(i, i + 3).map((a) => cb(money(a), `ta:${a}`)));
   rows.push([cb("✏️ Other amount", "tc")]);
   rows.push([cb("‹ Menu", "h")]);
-  await say(ctx, esc(fill(textOf(ctx.cfg, "topup"), { balance: money(bal) })), rows);
+  await say(ctx, esc(fill(textOf(ctx.cfg, "topup"), { balance: money(bal) })) + (vmin > 0 ? `\n\n👑 Minimum deposit for VIP sellers: <b>${money(vmin)}</b>` : ""), rows);
 }
 
 /** Same steps as the website: new order on the store's active gateway, saved as a pending deposit, QR sent to the chat. */
@@ -532,6 +554,8 @@ async function topupCreate(ctx: Ctx, amountIn: number) {
   const tenantId = ctx.tenant.id, { username } = ctx.user;
   const amount = Math.round(amountIn * 100) / 100;
   if (!Number.isFinite(amount) || amount < 1 || amount > 50000) return say(ctx, "Amount must be between ₹1 and ₹50000.", [[cb("‹ Back", "t")]]);
+  const vmin = await vipMinFor(ctx);
+  if (vmin > 0 && amount < vmin) return say(ctx, `👑 The minimum deposit for VIP sellers is ${money(vmin)}.`, [[cb("‹ Back", "t")]]);
   if (!canTransact(ctx.tenant)) return say(ctx, esc(SUSPENDED_MESSAGE), [[cb("‹ Menu", "h")]]);
   if (!(await topupReady(ctx.tenant))) return say(ctx, "Payments are not set up for this store yet.", [[cb("‹ Menu", "h")]]);
   if (!rateLimit(`shopbot-topup:${tenantId}:${username}`, 8, 60_000)) return say(ctx, "Too many requests. Wait a minute.", [[cb("‹ Menu", "h")]]);

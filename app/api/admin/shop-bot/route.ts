@@ -6,6 +6,7 @@ import { loadOwners, makeOwnerCode, saveOwners, DEFAULT_TEXTS, DEFAULT_WELCOME, 
 import { creditWallet, debitWallet, logWalletTransaction } from "@/lib/wallet";
 import { tdb, listSettingsByPrefix, writeSetting } from "@/lib/tenant-db";
 import { getBalance } from "@/lib/wallet";
+import { loadVipRole, saveVipRole } from "@/lib/vip-role";
 import { getStoreOptions, saveStoreOptions } from "@/lib/store-options";
 import { listShopBots } from "@/lib/tenant-admin";
 
@@ -17,7 +18,7 @@ const TOKEN_RE = /^\d{5,15}:[A-Za-z0-9_-]{30,60}$/;
 
 async function view(c: Awaited<ReturnType<typeof loadBotConfig>>, isOwner: boolean, tenantId: string, withAll = false) {
   const o = await getStoreOptions(tenantId);
-  return { success: true, isOwner, connected: !!c.token && c.enabled, botUsername: c.botUsername, welcome: c.welcome || DEFAULT_WELCOME, support: c.support, howto: c.howto, channel: c.channel, fileChannel: c.fileChannel, labels: c.labels, texts: { ...DEFAULT_TEXTS, ...c.texts }, defaults: { welcome: DEFAULT_WELCOME, ...DEFAULT_TEXTS }, buttonColor: c.buttonColor, storeName: c.storeName, vipPrice: c.vipPrice, colors: c.colors, order: c.order, layout: c.layout, brandName: (await tenantById(tenantId))?.brandName || "", owners: (await loadOwners(tenantId)).length, maintenance: c.maintenance, askPhone: c.askPhone, website: c.website, features: c.features, upgradePrice: o.upgradePrice, ...(withAll && isOwner ? { bots: await listShopBots().catch(() => []) } : {}) };
+  return { success: true, isOwner, connected: !!c.token && c.enabled, botUsername: c.botUsername, welcome: c.welcome || DEFAULT_WELCOME, support: c.support, howto: c.howto, channel: c.channel, fileChannel: c.fileChannel, labels: c.labels, texts: { ...DEFAULT_TEXTS, ...c.texts }, defaults: { welcome: DEFAULT_WELCOME, ...DEFAULT_TEXTS }, buttonColor: c.buttonColor, storeName: c.storeName, vipPrice: c.vipPrice, vipMinOn: c.vipMinOn, vipMin: c.vipMin, colors: c.colors, order: c.order, layout: c.layout, brandName: (await tenantById(tenantId))?.brandName || "", owners: (await loadOwners(tenantId)).length, maintenance: c.maintenance, askPhone: c.askPhone, website: c.website, features: c.features, upgradePrice: o.upgradePrice, ...(withAll && isOwner ? { bots: await listShopBots().catch(() => []) } : {}) };
 }
 
 /** Store admin: connect / control THIS store's Telegram shop bot. The token never leaves the server. */
@@ -81,7 +82,8 @@ export async function POST(request: NextRequest) {
   }
 
   if (action === "products") {
-    return NextResponse.json({ success: true, hideMaint: (await loadProductPrefs(tenantId)).hideMaint, groups: await listBotProducts(tenantId) }, { headers: NO_STORE });
+    const pp = await loadProductPrefs(tenantId);
+    return NextResponse.json({ success: true, hideMaint: pp.hideMaint, useBot: pp.useBot, groups: await listBotProducts(tenantId) }, { headers: NO_STORE });
   }
   if (action === "products_save") {
     const names = new Set((await listBotProducts(tenantId)).flatMap((g) => g.products.map((p) => p.name)));
@@ -90,17 +92,46 @@ export async function POST(request: NextRequest) {
     if (b?.emoji && typeof b.emoji === "object") for (const [k, e] of Object.entries(b.emoji)) { const v = String(e ?? "").trim(); if (v && names.has(k)) { if (v.length > 40 || /[<>]/.test(v)) return fail("Emoji is too long."); emoji[k] = v; } }
     // bot-only prices: { "Product|Duration": rupees }. Empty = same as the website.
     const valid = new Set((await listBotProducts(tenantId)).flatMap((g) => g.products.flatMap((p) => p.tiers.map((t) => `${p.name}|${t.duration}`))));
-    const prices: Record<string, number> = {};
-    if (b?.prices && typeof b.prices === "object") for (const [k, x] of Object.entries(b.prices)) {
-      if (x === "" || x === null || x === undefined) continue;
-      const n = Math.round(Number(x) * 100) / 100;
-      if (!valid.has(k)) continue;
-      if (!Number.isFinite(n) || n < 1 || n > 100000) return fail("Bot prices must be between 1 and 100000.");
-      prices[k] = n;
-    }
-    const w = await saveProductPrefs(tenantId, { hidden, emoji, hideMaint: b?.hideMaint === true, prices });
+    const readMap = (src: any): Record<string, number> | string => {
+      const out: Record<string, number> = {};
+      if (src && typeof src === "object") for (const [k, x] of Object.entries(src)) {
+        if (x === "" || x === null || x === undefined) continue;
+        const n = Math.round(Number(x) * 100) / 100;
+        if (!valid.has(k)) continue;
+        if (!Number.isFinite(n) || n < 1 || n > 100000) return "Bot prices must be between 1 and 100000.";
+        out[k] = n;
+      }
+      return out;
+    };
+    const prices = readMap(b?.prices), rprices = readMap(b?.rprices), vprices = readMap(b?.vprices);
+    if (typeof prices === "string") return fail(prices);
+    if (typeof rprices === "string") return fail(rprices);
+    if (typeof vprices === "string") return fail(vprices);
+    const w = await saveProductPrefs(tenantId, { hidden, emoji, hideMaint: b?.hideMaint === true, prices, rprices, vprices, useBot: b?.useBot !== false });
     if (w.error) return fail("Could not save.", 500);
     return NextResponse.json({ success: true }, { headers: NO_STORE });
+  }
+  if (action === "all_reseller" || action === "all_vip") {
+    // everyone (plain users) -> reseller; all_vip also makes every reseller VIP. Admin accounts are never touched.
+    const db = tdb(tenantId);
+    const up = await db.from("users").update({ role: "reseller" }).eq("role", "user").select("id");
+    if (up.error) return fail("Could not change the roles.", 500);
+    let vipCount = 0;
+    if (action === "all_vip") {
+      const names: string[] = [];
+      for (let page = 0; page < 50; page++) {
+        const { data, error } = await db.from("users").select("username").eq("role", "reseller").order("username", { ascending: true }).range(page * 1000, page * 1000 + 999);
+        if (error) return fail("Could not read the resellers.", 500);
+        const rows = (data ?? []) as { username: string }[];
+        names.push(...rows.map((r) => r.username));
+        if (rows.length < 1000) break;
+      }
+      const v = await loadVipRole(tenantId);
+      v.users = Array.from(new Set([...v.users, ...names]));
+      await saveVipRole(tenantId, v);
+      vipCount = names.length;
+    }
+    return NextResponse.json({ success: true, resellers: Array.isArray(up.data) ? up.data.length : 0, vip: vipCount }, { headers: NO_STORE });
   }
   if (action === "owner_code") {
     if (!cfg.token || !cfg.enabled) return fail("Connect the bot first.");
@@ -134,7 +165,7 @@ export async function POST(request: NextRequest) {
     if (cfg.token) await tgApi(cfg.token, "deleteWebhook", {});
     // delete = forget the token AND every bot setting
     const next = action === "delete"
-      ? { enabled: false, token: "", secret: "", botUsername: "", welcome: "", support: "", howto: "", channel: "", fileChannel: "", labels: {}, texts: {}, buttonColor: "", vipPrice: 0, storeName: "", colors: {}, order: [], layout: "", maintenance: false, askPhone: true, website: true, features: { shop: true, orders: true, topup: true, reset: false, reseller: false, vip: false } }
+      ? { enabled: false, token: "", secret: "", botUsername: "", welcome: "", support: "", howto: "", channel: "", fileChannel: "", labels: {}, texts: {}, buttonColor: "", vipPrice: 0, vipMinOn: false, vipMin: 0, storeName: "", colors: {}, order: [], layout: "", maintenance: false, askPhone: true, website: true, features: { shop: true, orders: true, topup: true, reset: false, reseller: false, vip: false } }
       : { ...cfg, token: "", secret: "", enabled: false, botUsername: "" };
     await saveBotConfig(tenantId, next);
     return NextResponse.json(await view(next, isOwner, tenantId, true), { headers: NO_STORE });
@@ -153,6 +184,8 @@ export async function POST(request: NextRequest) {
       texts: cleanTexts(b?.texts),
       maintenance: b?.maintenance === true,
       buttonColor: ["primary", "success", "danger"].includes(String(b?.buttonColor)) ? String(b.buttonColor) : "",
+      vipMinOn: b?.vipMinOn === true,
+      vipMin: (() => { const n = Math.round(Number(b?.vipMin)); return Number.isFinite(n) && n >= 1 && n <= 50000 ? n : 0; })(),
       vipPrice: (() => { const n = Math.round(Number(b?.vipPrice)); return Number.isFinite(n) && n >= 1 && n <= 100000 ? n : 0; })(),
       storeName: cleanStoreName(b?.storeName),
       colors: cleanColors(b?.colors),

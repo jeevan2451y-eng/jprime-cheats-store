@@ -21,6 +21,11 @@ export default function ShopBotManager() {
   const [color, setColor] = useState("");
   const [vipPrice, setVipPrice] = useState("");
   const [bp, setBp] = useState<Record<string, string>>({});
+  const [rbp, setRbp] = useState<Record<string, string>>({});
+  const [vbp, setVbp] = useState<Record<string, string>>({});
+  const [useBot, setUseBot] = useState(true);
+  const [vipMinOn, setVipMinOn] = useState(false);
+  const [vipMin, setVipMin] = useState("");
   const ROWS = [["shop", "🛍 Store"], ["profile", "👤 Profile"], ["orders", "📦 My orders"], ["topup", "💳 Add balance"], ["reset", "🔐 Reset key"], ["reseller", "⭐ Become reseller"], ["vip", "👑 Upgrade to VIP seller"], ["howto", "📘 How to use"], ["support", "🆘 Support"], ["channel", "📢 Main channel"], ["files", "📁 File channel"], ["signin", "🔑 Sign in / Sign out"], ["website", "🌐 Website"]] as [string, string][];
   const [storeName, setStoreName] = useState("");
   const [colors, setColors] = useState<Record<string, string>>({});
@@ -44,7 +49,7 @@ export default function ShopBotManager() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  function apply(j: any) { setV(j); setWelcome(j.welcome || ""); setSupport(j.support || ""); setHowto(j.howto || ""); setChannel(j.channel || ""); setFileChannel(j.fileChannel || ""); setLabels(j.labels || {}); setWebsite(j.website !== false); setMaint(j.maintenance === true); setColor(j.buttonColor || ""); setStoreName(j.storeName || ""); setVipPrice(String(j.vipPrice || "")); setColors(j.colors || {}); setLayout(j.layout || ""); setTouched(Array.isArray(j.order) && j.order.length > 0); setOrder(Array.isArray(j.order) && j.order.length ? [...j.order, ...ROWS.map(([k]) => k).filter((k) => !j.order.includes(k))] : ROWS.map(([k]) => k)); setTexts({ welcome: j.welcome || "", ...(j.texts || {}) }); setAskPhone(j.askPhone !== false); setF(j.features); setPrice(String(j.upgradePrice ?? "")); }
+  function apply(j: any) { setV(j); setWelcome(j.welcome || ""); setSupport(j.support || ""); setHowto(j.howto || ""); setChannel(j.channel || ""); setFileChannel(j.fileChannel || ""); setLabels(j.labels || {}); setWebsite(j.website !== false); setMaint(j.maintenance === true); setColor(j.buttonColor || ""); setStoreName(j.storeName || ""); setVipPrice(String(j.vipPrice || "")); setVipMinOn(j.vipMinOn === true); setVipMin(String(j.vipMin || "")); setColors(j.colors || {}); setLayout(j.layout || ""); setTouched(Array.isArray(j.order) && j.order.length > 0); setOrder(Array.isArray(j.order) && j.order.length ? [...j.order, ...ROWS.map(([k]) => k).filter((k) => !j.order.includes(k))] : ROWS.map(([k]) => k)); setTexts({ welcome: j.welcome || "", ...(j.texts || {}) }); setAskPhone(j.askPhone !== false); setF(j.features); setPrice(String(j.upgradePrice ?? "")); }
   useEffect(() => { fetch("/api/admin/shop-bot", { cache: "no-store" }).then((r) => r.json()).then((j) => j.success && apply(j)).catch(() => {}); }, []);
 
   async function call(body: any, ok: string) {
@@ -67,13 +72,23 @@ export default function ShopBotManager() {
       const g = j.success ? j.groups : [];
       setGroups(g); setHideMaint(j.hideMaint === true); setHid(new Set(g.flatMap((x: any) => x.products.filter((p: any) => p.hidden).map((p: any) => p.name))));
       setEmo(Object.fromEntries(g.flatMap((x: any) => x.products.filter((p: any) => p.emoji).map((p: any) => [p.name, p.emoji]))));
-      setBp(Object.fromEntries(g.flatMap((x: any) => x.products.flatMap((p: any) => (p.tiers || []).filter((t: any) => t.bot != null).map((t: any) => [`${p.name}|${t.duration}`, String(t.bot)])))));
+      const pick = (f: string) => Object.fromEntries(g.flatMap((x: any) => x.products.flatMap((p: any) => (p.tiers || []).filter((t: any) => t[f] != null).map((t: any) => [`${p.name}|${t.duration}`, String(t[f])]))));
+      setBp(pick("bot")); setRbp(pick("rbot")); setVbp(pick("vbot")); setUseBot(j.useBot !== false);
     } catch { setGroups([]); }
+  }
+  async function bulkRole(action: string, ask: string) {
+    if (!confirm(ask)) return;
+    setBusy(true); setMsg(null);
+    try {
+      const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) })).json();
+      setMsg(j.success ? { ok: true, text: `Done. ${j.resellers ?? 0} user(s) became resellers${action === "all_vip" ? `, ${j.vip ?? 0} resellers are VIP now` : ""}.` } : { ok: false, text: j.error || "Failed." });
+    } catch { setMsg({ ok: false, text: "Network error." }); }
+    setBusy(false);
   }
   async function saveProducts() {
     setBusy(true); setMsg(null);
     try {
-      const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "products_save", hidden: [...hid], emoji: emo, hideMaint, prices: bp }) })).json();
+      const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "products_save", hidden: [...hid], emoji: emo, hideMaint, prices: bp, rprices: rbp, vprices: vbp, useBot }) })).json();
       setMsg(j.success ? { ok: true, text: "Bot products saved." } : { ok: false, text: j.error || "Failed." });
     } catch { setMsg({ ok: false, text: "Network error." }); }
     setBusy(false);
@@ -208,13 +223,22 @@ export default function ShopBotManager() {
             <span className="text-xs text-slate-400">(paid from the reseller&apos;s wallet; the button shows only to resellers who are not VIP yet)</span>
           </div>
         )}
+        <div className="flex flex-wrap items-center gap-2 text-sm text-slate-200">
+          <label className="flex items-center gap-2"><input type="checkbox" checked={vipMinOn} onChange={(e) => setVipMinOn(e.target.checked)} />Minimum deposit for VIP sellers: ON</label>
+          <span>₹</span><input value={vipMin} onChange={(e) => setVipMin(e.target.value.replace(/[^0-9]/g, ""))} className={`${field} w-28`} disabled={!vipMinOn} />
+          <span className="text-xs text-slate-400">(VIP sellers cannot add less than this in the bot. Press Save bot control.)</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <button type="button" disabled={busy} onClick={() => bulkRole("all_reseller", "Make EVERY normal user a reseller?")} className="rounded-lg border border-emerald-500/40 px-3 py-1.5 font-semibold text-emerald-300 disabled:opacity-40">Make everyone reseller</button>
+          <button type="button" disabled={busy} onClick={() => bulkRole("all_vip", "Make EVERY user a VIP reseller?")} className="rounded-lg border border-amber-500/40 px-3 py-1.5 font-semibold text-amber-300 disabled:opacity-40">Make everyone VIP reseller</button>
+        </div>
         {f.reseller && (
           <div className="flex items-center gap-2 text-sm text-slate-200">Reseller upgrade price ₹
             <input value={price} onChange={(e) => setPrice(e.target.value.replace(/[^0-9]/g, ""))} className={`${field} w-28`} />
             <span className="text-xs text-slate-400">(same price as your website upgrade)</span>
           </div>
         )}
-        <button disabled={busy} onClick={() => call({ action: "save", welcome: texts.welcome ?? welcome, texts, support, howto, channel, fileChannel, labels, maintenance: maint, buttonColor: color, storeName, vipPrice, colors, layout, order: touched || layout ? order : [], askPhone, website, features: f, upgradePrice: f.reseller ? price : undefined }, "Saved.")} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Save bot control</button>
+        <button disabled={busy} onClick={() => call({ action: "save", welcome: texts.welcome ?? welcome, texts, support, howto, channel, fileChannel, labels, maintenance: maint, buttonColor: color, storeName, vipPrice, vipMinOn, vipMin, colors, layout, order: touched || layout ? order : [], askPhone, website, features: f, upgradePrice: f.reseller ? price : undefined }, "Saved.")} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Save bot control</button>
       </div>
 
       {(v.connected || v.botUsername) && (
@@ -236,6 +260,10 @@ export default function ShopBotManager() {
           <button onClick={loadGroups} className="text-xs text-sky-300 underline">{groups ? "Refresh" : "Load products"}</button>
         </div>
         <p className="text-xs text-slate-400">Hide a product from the bot only (your website keeps it). Emoji box: paste an emoji, or a Telegram custom emoji ID (numbers) to show it in front of the product button.</p>
+        <div className="flex flex-wrap items-center gap-4 rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-200">
+          <label className="flex items-center gap-2"><input type="checkbox" checked={!useBot} onChange={() => setUseBot(false)} />Use website price</label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={useBot} onChange={() => setUseBot(true)} />Use bot customize price</label>
+        </div>
         <label className="flex items-center gap-2 text-sm text-slate-200"><input type="checkbox" checked={hideMaint} onChange={(e) => setHideMaint(e.target.checked)} />Hide products under maintenance from the bot (one click)</label>
         {groups && groups.length === 0 && <div className="text-xs text-slate-400">No products found.</div>}
         {groups && groups.map((g) => (
@@ -254,7 +282,9 @@ export default function ShopBotManager() {
                       <div key={t.duration} className="flex items-center gap-2">
                         <span className="min-w-0 flex-1 truncate">{t.duration}</span>
                         <span className="shrink-0 text-slate-500">web ₹{t.web}</span>
-                        <input value={bp[`${p.name}|${t.duration}`] ?? ""} onChange={(e) => setBp({ ...bp, [`${p.name}|${t.duration}`]: e.target.value.replace(/[^0-9.]/g, "") })} inputMode="decimal" placeholder="bot ₹" className="w-20 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-right text-xs text-white outline-none" />
+                        {([["user", bp, setBp], ["reseller", rbp, setRbp], ["VIP", vbp, setVbp]] as any[]).map(([lab, m, set]) => (
+                          <input key={lab} value={m[`${p.name}|${t.duration}`] ?? ""} onChange={(e) => set({ ...m, [`${p.name}|${t.duration}`]: e.target.value.replace(/[^0-9.]/g, "") })} inputMode="decimal" placeholder={`${lab} ₹`} className="w-16 rounded-lg border border-slate-700 bg-slate-900 px-1.5 py-1 text-right text-xs text-white outline-none sm:w-20" />
+                        ))}
                       </div>
                     ))}
                   </div>
@@ -266,8 +296,8 @@ export default function ShopBotManager() {
         {groups && groups.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <button type="button" onClick={() => setBp(Object.fromEntries(groups.flatMap((g: any) => g.products.flatMap((p: any) => (p.tiers || []).map((t: any) => [`${p.name}|${t.duration}`, String(t.web)])))))} className="rounded-lg border border-slate-600 px-3 py-1.5 text-slate-200">Copy website price for all products</button>
-            <button type="button" onClick={() => setBp({})} className="rounded-lg border border-slate-600 px-3 py-1.5 text-slate-200">Clear bot prices (follow the website)</button>
-            <span className="text-slate-500">Empty bot ₹ = same as the website. Bot prices apply to normal customers; resellers and VIP keep their own prices. Press Save bot products.</span>
+            <button type="button" onClick={() => { setBp({}); setRbp({}); setVbp({}); }} className="rounded-lg border border-slate-600 px-3 py-1.5 text-slate-200">Clear bot prices (follow the website)</button>
+            <span className="text-slate-500">Boxes: user / reseller / VIP price in the bot. Empty box = website price for that group. Press Save bot products.</span>
           </div>
         )}
         {groups && groups.length > 0 && <button disabled={busy} onClick={saveProducts} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Save bot products</button>}
