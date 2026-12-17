@@ -38,7 +38,10 @@ export async function POST(request: NextRequest) {
   const cfg = await loadBotConfig(tenantId);
 
   if (action === "users") {
-    const linked = (await listSettingsByPrefix(tenantId, "shopbot_chat:", 100)).filter(([, v]) => v?.username);
+    const uq = String(b?.q ?? "").trim().toLowerCase().slice(0, 60);
+    const every = (await listSettingsByPrefix(tenantId, "shopbot_chat:", 3000)).filter(([, v]) => v?.username);
+    const linked = (uq ? every.filter(([, v]) => String(v.username).toLowerCase().includes(uq) || String(v.tg ?? "").toLowerCase().includes(uq)) : every).slice(0, uq ? 60 : 100);
+    const vipSet = new Set((await loadVipRole(tenantId)).users);
     const roles = await tdb(tenantId).from("users").select("username, role").in("username", linked.map(([, v]) => String(v.username)));
     const roleOf = new Map<string, string>(((roles.data as any[]) ?? []).map((r) => [String(r.username), String(r.role)]));
     const phones = new Map<string, string>((await listSettingsByPrefix(tenantId, "shopbot_phone:", 1500)).map(([c, v]) => [c, String(v?.n ?? "")]));
@@ -48,7 +51,7 @@ export async function POST(request: NextRequest) {
       const u = String(g.result?.username ?? "");
       if (u) { tgOf.set(chat, u); await writeSetting(tenantId, `shopbot_chat:${chat}`, { ...v, tg: u }); }
     }));
-    const users = await Promise.all(linked.map(async ([chat, v]) => ({ chat, phone: phones.get(chat) ?? "", username: String(v.username), tg: String(v.tg || tgOf.get(chat) || ""), role: roleOf.get(String(v.username)) ?? "user", balance: (await getBalance(tenantId, String(v.username))) ?? 0 })));
+    const users = await Promise.all(linked.map(async ([chat, v]) => ({ chat, phone: phones.get(chat) ?? "", username: String(v.username), tg: String(v.tg || tgOf.get(chat) || ""), role: roleOf.get(String(v.username)) ?? "user", vip: vipSet.has(String(v.username)), balance: (await getBalance(tenantId, String(v.username))) ?? 0 })));
     return NextResponse.json({ success: true, users }, { headers: NO_STORE });
   }
   if (action === "ledger") {
@@ -64,11 +67,16 @@ export async function POST(request: NextRequest) {
     const linked = await listSettingsByPrefix(tenantId, "shopbot_chat:", 500);
     if (!username || !linked.some(([, v]) => v?.username === username)) return fail("Not a bot user.");
     if (action === "role") {
-      const role = String(b?.role ?? "");
-      if (role !== "user" && role !== "reseller") return fail("Role must be user or reseller.");
+      const want = String(b?.role ?? "");
+      if (want !== "user" && want !== "reseller" && want !== "vip") return fail("Role must be user, reseller or vip.");
+      const role = want === "user" ? "user" : "reseller";
       // only plain customers/resellers can be switched here, never an admin account
       const up = await tdb(tenantId).from("users").update({ role }).eq("username", username).in("role", ["user", "reseller"]).select("id");
       if (up.error || !Array.isArray(up.data) || up.data.length !== 1) return fail("Could not change the role.");
+      const vr = await loadVipRole(tenantId);
+      const has = vr.users.includes(username);
+      if (want === "vip" && !has) { vr.users = [...vr.users, username]; await saveVipRole(tenantId, vr); }
+      else if (want !== "vip" && has) { vr.users = vr.users.filter((x) => x !== username); await saveVipRole(tenantId, vr); }
       return NextResponse.json({ success: true }, { headers: NO_STORE });
     }
     const amount = Math.round(Number(b?.amount) * 100) / 100;

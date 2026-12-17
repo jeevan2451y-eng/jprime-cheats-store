@@ -371,9 +371,9 @@ async function languageMenu(ctx: Ctx) {
 
 /** Admin view: every product grouped by section, with its bot emoji and hidden flag. */
 export async function listBotProducts(tenantId: string) {
-  const [shop, prefs] = await Promise.all([loadShop(tenantId, true), loadProductPrefs(tenantId)]);
+  const [shop, prefs, vipR] = await Promise.all([loadShop(tenantId, true), loadProductPrefs(tenantId), loadVipRole(tenantId)]);
   const at = (m: Record<string, number>, n: string, d: string) => m[`${n}|${d}`] ?? null;
-  return shop.cats.map((c) => ({ category: c, label: categoryLabel(c), products: shop.byCat[c].map((p) => ({ name: p.name, status: p.status, emoji: p.emoji, hidden: p.hidden, tiers: p.tiers.map((t) => ({ duration: t.duration, web: t.web, bot: at(prefs.prices, p.name, t.duration), rbot: at(prefs.rprices, p.name, t.duration), vbot: at(prefs.vprices, p.name, t.duration) })) })) }));
+  return shop.cats.map((c) => ({ category: c, label: categoryLabel(c), products: shop.byCat[c].map((p) => ({ name: p.name, status: p.status, emoji: p.emoji, hidden: p.hidden, tiers: p.tiers.map((t) => ({ duration: t.duration, web: t.web, webR: t.reseller ?? null, webV: vipR.prices[`${p.name.trim()}::${t.duration.trim()}`] ?? null, bot: at(prefs.prices, p.name, t.duration), rbot: at(prefs.rprices, p.name, t.duration), vbot: at(prefs.vprices, p.name, t.duration) })) })) }));
 }
 
 async function categories(ctx: Ctx) {

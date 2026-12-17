@@ -44,6 +44,7 @@ export default function ShopBotManager() {
   const [price, setPrice] = useState("");
   const [f, setF] = useState({ shop: true, orders: true, topup: true, reset: false, reseller: false, vip: false });
   const [users, setUsers] = useState<any[] | null>(null);
+  const [uq, setUq] = useState("");
   const [open, setOpen] = useState("");
   const [ledger, setLedger] = useState<any[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -63,7 +64,7 @@ export default function ShopBotManager() {
 
   async function loadUsers() {
     setUsers(null);
-    try { const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "users" }) })).json(); setUsers(j.success ? j.users : []); } catch { setUsers([]); }
+    try { const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "users", q: uq.trim() }) })).json(); setUsers(j.success ? j.users : []); } catch { setUsers([]); }
   }
   async function loadGroups() {
     setGroups(null);
@@ -295,7 +296,7 @@ export default function ShopBotManager() {
         ))}
         {groups && groups.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <button type="button" onClick={() => setBp(Object.fromEntries(groups.flatMap((g: any) => g.products.flatMap((p: any) => (p.tiers || []).map((t: any) => [`${p.name}|${t.duration}`, String(t.web)])))))} className="rounded-lg border border-slate-600 px-3 py-1.5 text-slate-200">Copy website price for all products</button>
+            <button type="button" onClick={() => { const all = groups.flatMap((g: any) => g.products.flatMap((p: any) => (p.tiers || []).map((t: any) => [`${p.name}|${t.duration}`, t] as [string, any]))); setBp(Object.fromEntries(all.map(([k, t]) => [k, String(t.web)]))); setRbp(Object.fromEntries(all.map(([k, t]) => [k, String(t.webR ?? t.web)]))); setVbp(Object.fromEntries(all.map(([k, t]) => [k, String(t.webV ?? t.webR ?? t.web)]))); }} className="rounded-lg border border-slate-600 px-3 py-1.5 text-slate-200">Copy website price for all products</button>
             <button type="button" onClick={() => { setBp({}); setRbp({}); setVbp({}); }} className="rounded-lg border border-slate-600 px-3 py-1.5 text-slate-200">Clear bot prices (follow the website)</button>
             <span className="text-slate-500">Boxes: user / reseller / VIP price in the bot. Empty box = website price for that group. Press Save bot products.</span>
           </div>
@@ -308,13 +309,17 @@ export default function ShopBotManager() {
           <div className="text-sm font-bold text-white">Bot users{users ? ` (${users.length})` : ""}</div>
           <button onClick={loadUsers} className="text-xs text-sky-300 underline">{users ? "Refresh" : "Load list"}</button>
         </div>
-        {users && users.length === 0 && <div className="text-xs text-slate-400">No customer has signed in to the bot yet.</div>}
+        <div className="flex gap-2">
+          <input value={uq} onChange={(e) => setUq(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") loadUsers(); }} placeholder="Search username or @telegram" className={`${field} flex-1`} />
+          <button onClick={loadUsers} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white">Search</button>
+        </div>
+        {users && users.length === 0 && <div className="text-xs text-slate-400">No bot user found.</div>}
         {users && users.length > 0 && (
           <div className="divide-y divide-slate-800 text-xs text-slate-200">
             {users.map((u) => (
               <div key={u.chat} className="py-1.5">
                 <button onClick={() => showLedger(u.username)} className="flex w-full items-center justify-between text-left">
-                  <span><b>{u.username}</b> <span className="text-slate-500">· {u.role}{u.tg ? ` · @${u.tg}` : ""}{u.phone ? ` · ${u.phone}` : ""}</span></span>
+                  <span><b>{u.username}</b> <span className="text-slate-500">· {u.vip && u.role === "reseller" ? "👑 VIP reseller" : u.role}{u.tg ? ` · @${u.tg}` : ""}{u.phone ? ` · ${u.phone}` : ""}</span></span>
                   <span className="font-bold text-emerald-300">₹{u.balance}</span>
                 </button>
                 {open === u.username && (
@@ -323,6 +328,8 @@ export default function ShopBotManager() {
                       <input value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="₹ amount" className={`${field} w-28`} />
                       <button disabled={busy || !amt} onClick={() => userOp({ action: "wallet", op: "add", username: u.username, amount: amt }, u.username)} className="rounded bg-emerald-600 px-2 py-1 font-bold text-white disabled:opacity-40">Add</button>
                       <button disabled={busy || !amt} onClick={() => userOp({ action: "wallet", op: "remove", username: u.username, amount: amt }, u.username)} className="rounded bg-red-600 px-2 py-1 font-bold text-white disabled:opacity-40">Remove</button>
+                      {(u.role === "user" || u.role === "reseller") && !(u.vip && u.role === "reseller") && <button disabled={busy} onClick={() => userOp({ action: "role", username: u.username, role: "vip" }, u.username)} className="rounded bg-amber-500 px-2 py-1 font-bold text-black">👑 Make VIP seller</button>}
+                      {u.vip && u.role === "reseller" && <button disabled={busy} onClick={() => userOp({ action: "role", username: u.username, role: "reseller" }, u.username)} className="rounded bg-slate-600 px-2 py-1 font-bold text-white">Remove VIP</button>}
                       {(u.role === "user" || u.role === "reseller") && <button disabled={busy} onClick={() => userOp({ action: "role", username: u.username, role: u.role === "user" ? "reseller" : "user" }, u.username)} className="rounded bg-indigo-600 px-2 py-1 font-bold text-white">Make {u.role === "user" ? "reseller" : "customer"}</button>}
                     </div>
                     {!ledger ? <Loader2 className="h-4 w-4 animate-spin text-slate-400" /> : ledger.length === 0 ? <div className="text-slate-400">No ledger entries.</div> : ledger.map((r, i) => (
