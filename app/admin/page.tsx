@@ -324,6 +324,18 @@ export default function AdminPage() {
   const [statusOverrides, setStatusOverrides] = useState<Record<string, ProductStatus>>({});
   const [savingStatusFor, setSavingStatusFor] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [botMaint, setBotMaint] = useState<string[]>([]);
+  useEffect(() => {
+    if (activeTab !== "status") return;
+    fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "products" }) }).then((r) => r.json()).then((j) => { if (j?.success) setBotMaint((j.groups || []).flatMap((g: any) => g.products.filter((p: any) => p.botMaint).map((p: any) => p.name))); }).catch(() => {});
+  }, [activeTab]);
+  async function setBotMaintFor(name: string, on: boolean) {
+    setBotMaint((c) => (on ? Array.from(new Set([...c, name])) : c.filter((n) => n !== name)));
+    try {
+      const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "maint_set", name, on }) })).json();
+      if (!j?.success) throw new Error(j?.error || "Failed");
+    } catch { setBotMaint((c) => (on ? c.filter((n) => n !== name) : Array.from(new Set([...c, name])))); }
+  }
 
   // Purchases tab filter
   const [purchaseFilter, setPurchaseFilter] = useState<"all" | "today">("all");
@@ -1389,6 +1401,10 @@ export default function AdminPage() {
               </div>
             )}
 
+            <div className="flex items-center justify-end gap-3 px-4 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <span className="w-[190px] text-center">Website</span>
+              <span className="w-[150px] text-center">Bot</span>
+            </div>
             <div className="space-y-2 max-h-[560px] overflow-y-auto custom-scrollbar pr-1">
               {allProducts.map((product) => {
                 const effectiveStatus: ProductStatus = statusOverrides[product.name] ?? product.status;
@@ -1431,6 +1447,10 @@ export default function AdminPage() {
                         >
                           Maintenance
                         </button>
+                      </div>
+                      <div className="flex w-[150px] justify-center bg-slate-900 border border-slate-800 rounded-lg p-0.5">
+                        <button type="button" onClick={() => setBotMaintFor(product.name, false)} className={`flex-1 text-[11px] font-semibold px-2 py-1.5 rounded-md cursor-pointer ${!botMaint.includes(product.name) ? "bg-emerald-600 text-white" : "text-slate-500 hover:text-slate-300"}`}>Online</button>
+                        <button type="button" onClick={() => setBotMaintFor(product.name, true)} className={`flex-1 text-[11px] font-semibold px-2 py-1.5 rounded-md cursor-pointer ${botMaint.includes(product.name) ? "bg-amber-600 text-white" : "text-slate-500 hover:text-slate-300"}`}>Maint.</button>
                       </div>
                     </div>
                   </div>

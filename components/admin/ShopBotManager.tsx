@@ -93,7 +93,7 @@ export default function ShopBotManager() {
   async function saveProducts() {
     setBusy(true); setMsg(null);
     try {
-      const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "products_save", hidden: [...hid], emoji: emo, hideMaint, prices: bp, rprices: rbp, vprices: vbp, pprices: pbp, maint: Array.from(mnt), useBot }) })).json();
+      const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "products_save", hidden: [...hid], emoji: emo, hideMaint, prices: bp, rprices: rbp, vprices: vbp, pprices: pbp, useBot }) })).json();
       setMsg(j.success ? { ok: true, text: "Bot products saved." } : { ok: false, text: j.error || "Failed." });
     } catch { setMsg({ ok: false, text: "Network error." }); }
     setBusy(false);
@@ -282,7 +282,6 @@ export default function ShopBotManager() {
                 <div className={`font-bold ${hid.has(p.name) ? "text-slate-500 line-through" : ""}`}>{p.status === "MAINTENANCE" || mnt.has(p.name) ? "🔴 " : ""}{p.name}</div>
                 <div className="mt-1 flex items-center gap-2">
                   <input value={emo[p.name] || ""} onChange={(e) => setEmo({ ...emo, [p.name]: e.target.value })} placeholder="emoji or emoji ID" className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white outline-none" />
-                  <button type="button" onClick={() => { const n = new Set(mnt); n.has(p.name) ? n.delete(p.name) : n.add(p.name); setMnt(n); }} className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-bold ${mnt.has(p.name) ? "border-red-500/50 bg-red-500/15 text-red-300" : "border-emerald-500/40 text-emerald-300"}`}>{mnt.has(p.name) ? "Maint ON" : "Maint OFF"}</button>
                   <label className="flex shrink-0 items-center gap-1"><input type="checkbox" checked={hid.has(p.name)} onChange={(e) => { const n = new Set(hid); e.target.checked ? n.add(p.name) : n.delete(p.name); setHid(n); }} />Hide</label>
                 </div>
                 {(p.tiers || []).length > 0 && (

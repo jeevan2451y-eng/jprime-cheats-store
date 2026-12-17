@@ -93,6 +93,18 @@ export async function POST(request: NextRequest) {
     const pp = await loadProductPrefs(tenantId);
     return NextResponse.json({ success: true, hideMaint: pp.hideMaint, useBot: pp.useBot, groups: await listBotProducts(tenantId) }, { headers: NO_STORE });
   }
+  if (action === "maint_set") {
+    // bot-only maintenance for ONE product (the website status is not touched)
+    const name = String(b?.name ?? "");
+    const names = new Set((await listBotProducts(tenantId)).flatMap((g) => g.products.map((p) => p.name)));
+    if (!names.has(name)) return fail("Unknown product.");
+    const pr = await loadProductPrefs(tenantId);
+    const set = new Set(pr.maint);
+    if (b?.on === true) set.add(name); else set.delete(name);
+    const w = await saveProductPrefs(tenantId, { ...pr, maint: Array.from(set) });
+    if (w.error) return fail("Could not save.", 500);
+    return NextResponse.json({ success: true, maint: Array.from(set) }, { headers: NO_STORE });
+  }
   if (action === "products_save") {
     const names = new Set((await listBotProducts(tenantId)).flatMap((g) => g.products.map((p) => p.name)));
     const hidden = (Array.isArray(b?.hidden) ? b.hidden : []).map((x: any) => String(x)).filter((n: string) => names.has(n));
@@ -117,7 +129,7 @@ export async function POST(request: NextRequest) {
     if (typeof prices === "string") return fail(prices);
     if (typeof rprices === "string") return fail(rprices);
     if (typeof vprices === "string") return fail(vprices);
-    const w = await saveProductPrefs(tenantId, { hidden, emoji, hideMaint: b?.hideMaint === true, prices, rprices, vprices, pprices, maint: maintNames, useBot: b?.useBot !== false });
+    const w = await saveProductPrefs(tenantId, { hidden, emoji, hideMaint: b?.hideMaint === true, prices, rprices, vprices, pprices, maint: Array.isArray(b?.maint) ? maintNames : (await loadProductPrefs(tenantId)).maint, useBot: b?.useBot !== false });
     if (w.error) return fail("Could not save.", 500);
     return NextResponse.json({ success: true }, { headers: NO_STORE });
   }
