@@ -10,7 +10,15 @@ const KEY = "vip_role";
 export const vipKey = (product: string, duration: string) => `${String(product).trim()}::${String(duration).trim()}`;
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
+const vipCache = new Map<string, { at: number; v: VipRole }>();
 export async function loadVipRole(tenantId: string): Promise<VipRole> {
+  const hit = vipCache.get(tenantId);
+  if (hit && Date.now() - hit.at < 15_000) return hit.v;
+  const v = await loadVipRoleFresh(tenantId);
+  vipCache.set(tenantId, { at: Date.now(), v });
+  return v;
+}
+async function loadVipRoleFresh(tenantId: string): Promise<VipRole> {
   try {
     const r = await readSetting(tenantId, KEY);
     const v = r.data?.value;
@@ -21,6 +29,7 @@ export async function loadVipRole(tenantId: string): Promise<VipRole> {
   } catch { return { users: [], prices: {} }; }
 }
 export async function saveVipRole(tenantId: string, v: VipRole) {
+  vipCache.delete(tenantId);
   return writeSetting(tenantId, KEY, { users: Array.from(new Set(v.users)).slice(0, 5000), prices: v.prices });
 }
 export const isVipUser = (v: VipRole, username: string) => v.users.includes(String(username).trim());

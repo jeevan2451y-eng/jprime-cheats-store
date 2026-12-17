@@ -236,7 +236,15 @@ function cleanPriceMap(m: any): Record<string, number> {
   if (m && typeof m === "object") for (const [k, x] of Object.entries(m)) { const n = Number(x); if (Number.isFinite(n) && n >= 1 && n <= 100000) out[String(k).slice(0, 300)] = Math.round(n * 100) / 100; }
   return out;
 }
+const prefsCache = new Map<string, { at: number; v: ProductPrefs }>();
 export async function loadProductPrefs(tenantId: string): Promise<ProductPrefs> {
+  const hit = prefsCache.get(tenantId);
+  if (hit && Date.now() - hit.at < 15_000) return hit.v;
+  const v = await loadProductPrefsFresh(tenantId);
+  prefsCache.set(tenantId, { at: Date.now(), v });
+  return v;
+}
+async function loadProductPrefsFresh(tenantId: string): Promise<ProductPrefs> {
   const r = await readSetting(tenantId, "shop_bot_products");
   const v: any = r.data?.value ?? {};
   const emoji: Record<string, string> = {};
@@ -244,10 +252,20 @@ export async function loadProductPrefs(tenantId: string): Promise<ProductPrefs> 
   const prices = cleanPriceMap(v.prices);
   return { prices, rprices: cleanPriceMap(v.rprices), vprices: cleanPriceMap(v.vprices), pprices: cleanPriceMap(v.pprices), maintOwn: v.maintOwn === true, maint: Array.isArray(v.maint) ? v.maint.map((x: any) => String(x).slice(0, 200)).slice(0, 2000) : [], useBot: v.useBot !== false, hideMaint: v.hideMaint === true, hidden: Array.isArray(v.hidden) ? v.hidden.map((x: any) => String(x).slice(0, 200)).slice(0, 1000) : [], emoji };
 }
-export async function saveProductPrefs(tenantId: string, p: ProductPrefs) { return writeSetting(tenantId, "shop_bot_products", p); }
+export async function saveProductPrefs(tenantId: string, p: ProductPrefs) { prefsCache.delete(tenantId); shopCache.clear(); return writeSetting(tenantId, "shop_bot_products", p); }
 const num = (v: unknown) => { const n = parseFloat(String(v ?? "").replace(/[^\d.]/g, "")); return Number.isFinite(n) ? n : 0; };
 
-async function loadShop(tenantId: string, includeHidden = false): Promise<{ cats: string[]; byCat: Record<string, ShopProduct[]> }> {
+type ShopData = { cats: string[]; byCat: Record<string, ShopProduct[]> };
+const shopCache = new Map<string, { at: number; v: ShopData }>();
+async function loadShop(tenantId: string, includeHidden = false): Promise<ShopData> {
+  const ck = `${tenantId}:${includeHidden ? 1 : 0}`;
+  const hit = shopCache.get(ck);
+  if (hit && Date.now() - hit.at < 15_000) return hit.v;
+  const v = await loadShopFresh(tenantId, includeHidden);
+  shopCache.set(ck, { at: Date.now(), v });
+  return v;
+}
+async function loadShopFresh(tenantId: string, includeHidden = false): Promise<ShopData> {
   const prefs = await loadProductPrefs(tenantId);
   const hiddenSet = new Set(prefs.hidden);
   const [cat, ov] = await Promise.all([
@@ -711,9 +729,10 @@ export const botRoleKey = (username: string) => `shopbot_role:${username}`;
 async function applyBotTier(tenantId: string, cfg: BotConfig, user: NonNullable<Linked>): Promise<NonNullable<Linked>> {
   if (user.role !== "user" && user.role !== "reseller") return { ...user, tier: user.role === "user" ? "user" : "reseller" };
   let base: BotTier = "user";
-  if (user.role === "reseller") base = isVipUser(await loadVipRole(tenantId), user.username) ? "vip" : "reseller";
+  const [vr, ownRow] = await Promise.all([user.role === "reseller" ? loadVipRole(tenantId) : Promise.resolve(null), readSetting(tenantId, botRoleKey(user.username))]);
+  if (vr) base = isVipUser(vr, user.username) ? "vip" : "reseller";
   let tier: BotTier = base;
-  const own = String((await readSetting(tenantId, botRoleKey(user.username))).data?.value?.role ?? "");
+  const own = String(ownRow.data?.value?.role ?? "");
   if (TIERS.includes(own as BotTier)) tier = own as BotTier;
   else if (cfg.autoRole && LVL[cfg.autoRole] > LVL[base]) tier = cfg.autoRole;
   return { ...user, role: tier === "user" ? "user" : "reseller", tier };
@@ -760,11 +779,16 @@ async function askPhone(ctx: Ctx) {
 }
 
 /* ---------------- bot owner (admin control inside Telegram) ---------------- */
+const ownersCache = new Map<string, { at: number; v: number[] }>();
 export async function loadOwners(tenantId: string): Promise<number[]> {
+  const hit = ownersCache.get(tenantId);
+  if (hit && Date.now() - hit.at < 20_000) return hit.v;
   const r = await readSetting(tenantId, "shopbot_owners");
-  return Array.isArray(r.data?.value?.chats) ? r.data.value.chats.map(Number).filter(Number.isFinite).slice(0, 5) : [];
+  const v = Array.isArray(r.data?.value?.chats) ? r.data.value.chats.map(Number).filter(Number.isFinite).slice(0, 5) : [];
+  ownersCache.set(tenantId, { at: Date.now(), v });
+  return v;
 }
-export const saveOwners = (tenantId: string, chats: number[]) => writeSetting(tenantId, "shopbot_owners", { chats: chats.slice(0, 5) });
+export const saveOwners = (tenantId: string, chats: number[]) => (ownersCache.delete(tenantId), writeSetting(tenantId, "shopbot_owners", { chats: chats.slice(0, 5) }));
 /** One-time 6-digit code made on the website; the admin sends "/admin CODE" to the bot from their own Telegram. */
 export async function makeOwnerCode(tenantId: string): Promise<string> {
   const code = String(100000 + (randomBytes(4).readUInt32BE() % 900000));
@@ -827,9 +851,9 @@ export async function handleBotUpdate(tenant: Tenant, cfg: BotConfig, update: an
   let user = user0;
   if (!user && !cfg.website) user = await ensureBotAccount(tenant.id, chatId, tgName);
   else if (user && tgName && user.tg !== tgName) { user = { ...user, tg: tgName }; await setLinked(tenant.id, chatId, user.username, tgName); }
-  if (user) user = await applyBotTier(tenant.id, cfg, user);
-  const site = await storeSiteUrl(tenant.id);
-  const isOwner = (await loadOwners(tenant.id)).includes(chatId);
+  const [tiered, site, owners] = await Promise.all([user ? applyBotTier(tenant.id, cfg, user) : Promise.resolve(user), storeSiteUrl(tenant.id), loadOwners(tenant.id)]);
+  user = tiered;
+  const isOwner = owners.includes(chatId);
   const ctx: Ctx = { tenant, cfg, chatId, msgId: q?.message?.message_id ?? null, user, site, lang, isOwner };
 
   // "/admin 123456" links this Telegram account as the bot owner (code made on the website)
