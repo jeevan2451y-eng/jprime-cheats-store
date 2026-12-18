@@ -176,7 +176,7 @@ const sb = (text: string, data: string, style: "primary" | "success" | "danger")
 const cb = (text: string, data: string): Btn => ({ text, callback_data: data });
 
 export type BotTier = "user" | "reseller" | "vip" | "pvt";
-type Linked = { id: string; username: string; role: string; mobile: string; tg: string; tier?: BotTier } | null;
+type Linked = { id: string; username: string; role: string; mobile: string; tg: string; tier?: BotTier; realRole?: string } | null;
 type Ctx = { tenant: Tenant; cfg: BotConfig; chatId: number; msgId: number | null; user: Linked; site: string; lang: Lang; isOwner: boolean };
 /** Main-menu button in the colour the store picked (empty = plain/transparent). */
 const mb = (cfg: BotConfig, text: string, data: string): Btn => (cfg.buttonColor ? sb(text, data, cfg.buttonColor as "primary" | "success" | "danger") : cb(text, data));
@@ -374,7 +374,8 @@ async function profile(ctx: Ctx) {
     `💸  ${L("Spent")}:  <b>${money(spent)}</b>\n` +
     `🕒  ${L("Last order")}:  <b>${esc(last)}</b>\n` +
     (since ? `📅  ${L("Member since")}:  <b>${esc(since)}</b>\n` : "") +
-    `${line}`;
+    `${line}` +
+    (ctx.isOwner ? `\n🛠 <i>Owner check: bot mode <b>${cfg.autoRole || "OFF"}</b> · website role <b>${esc(user.realRole ?? user.role)}</b> · bot role <b>${user.tier ?? "-"}</b></i>` : "");
   const rws: Btn[][] = [];
   const a: Btn[] = [];
   if (cfg.features.topup && (await topupReady(tenant))) a.push(cb("💳 Add balance", "t"));
@@ -735,7 +736,7 @@ async function applyBotTier(tenantId: string, cfg: BotConfig, user: NonNullable<
   const own = String(ownRow.data?.value?.role ?? "");
   if (TIERS.includes(own as BotTier)) tier = own as BotTier;
   else if (cfg.autoRole && LVL[cfg.autoRole] > LVL[base]) tier = cfg.autoRole;
-  return { ...user, role: tier === "user" ? "user" : "reseller", tier };
+  return { ...user, role: tier === "user" ? "user" : "reseller", tier, realRole: user.role };
 }
 
 /** Bot-only stores (website OFF): the customer's Telegram account becomes a store account automatically. */
