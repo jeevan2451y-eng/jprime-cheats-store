@@ -732,10 +732,11 @@ async function applyBotTier(tenantId: string, cfg: BotConfig, user: NonNullable<
   let base: BotTier = "user";
   const [vr, ownRow] = await Promise.all([user.role === "reseller" ? loadVipRole(tenantId) : Promise.resolve(null), readSetting(tenantId, botRoleKey(user.username))]);
   if (vr) base = isVipUser(vr, user.username) ? "vip" : "reseller";
+  // highest of: the real role, this person's own bot role, and the "everyone is ..." mode (nothing ever lowers a real role)
   let tier: BotTier = base;
   const own = String(ownRow.data?.value?.role ?? "");
-  if (TIERS.includes(own as BotTier)) tier = own as BotTier;
-  else if (cfg.autoRole && LVL[cfg.autoRole] > LVL[base]) tier = cfg.autoRole;
+  if (TIERS.includes(own as BotTier) && LVL[own as BotTier] > LVL[tier]) tier = own as BotTier;
+  if (cfg.autoRole && LVL[cfg.autoRole] > LVL[tier]) tier = cfg.autoRole;
   return { ...user, role: tier === "user" ? "user" : "reseller", tier, realRole: user.role };
 }
 
