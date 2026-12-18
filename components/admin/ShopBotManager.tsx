@@ -43,6 +43,7 @@ export default function ShopBotManager() {
   const [askPhone, setAskPhone] = useState(true);
   const [groups, setGroups] = useState<any[] | null>(null);
   const [hid, setHid] = useState<Set<string>>(new Set());
+  const [base, setBase] = useState<string | null>(null);
   const [emo, setEmo] = useState<Record<string, string>>({});
   const [price, setPrice] = useState("");
   const [f, setF] = useState({ shop: true, orders: true, topup: true, reset: false, reseller: false, vip: false });
@@ -74,7 +75,7 @@ export default function ShopBotManager() {
     try {
       const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "products" }) })).json();
       const g = j.success ? j.groups : [];
-      setGroups(g); setHideMaint(j.hideMaint === true); setHid(new Set(g.flatMap((x: any) => x.products.filter((p: any) => p.hidden).map((p: any) => p.name))));
+      setBase("__reset__"); setGroups(g); setHideMaint(j.hideMaint === true); setHid(new Set(g.flatMap((x: any) => x.products.filter((p: any) => p.hidden).map((p: any) => p.name))));
       setEmo(Object.fromEntries(g.flatMap((x: any) => x.products.filter((p: any) => p.emoji).map((p: any) => [p.name, p.emoji]))));
       const pick = (f: string) => Object.fromEntries(g.flatMap((x: any) => x.products.flatMap((p: any) => (p.tiers || []).filter((t: any) => t[f] != null).map((t: any) => [`${p.name}|${t.duration}`, String(t[f])]))));
       setBp(pick("bot")); setRbp(pick("rbot")); setVbp(pick("vbot")); setPbp(pick("pbot")); setMnt(new Set(g.flatMap((x: any) => x.products.filter((p: any) => p.botMaint).map((p: any) => p.name)))); setUseBot(j.useBot !== false);
@@ -90,10 +91,14 @@ export default function ShopBotManager() {
     } catch { setMsg({ ok: false, text: "Network error." }); }
     setBusy(false);
   }
+  const snap = JSON.stringify([bp, rbp, vbp, pbp, Array.from(hid), hideMaint, useBot]);
+  useEffect(() => { if (base === "__reset__") setBase(snap); }, [base, snap]);
+  const dirty = base !== null && base !== "__reset__" && base !== snap;
   async function saveProducts() {
     setBusy(true); setMsg(null);
     try {
       const j = await (await fetch("/api/admin/shop-bot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "products_save", hidden: [...hid], emoji: emo, hideMaint, prices: bp, rprices: rbp, vprices: vbp, pprices: pbp, useBot }) })).json();
+      if (j.success) setBase("__reset__");
       setMsg(j.success ? { ok: true, text: "Bot products saved." } : { ok: false, text: j.error || "Failed." });
     } catch { setMsg({ ok: false, text: "Network error." }); }
     setBusy(false);
@@ -306,6 +311,12 @@ export default function ShopBotManager() {
             <button type="button" onClick={() => { const all = groups.flatMap((g: any) => g.products.flatMap((p: any) => (p.tiers || []).map((t: any) => [`${p.name}|${t.duration}`, t] as [string, any]))); setBp(Object.fromEntries(all.map(([k, t]) => [k, String(t.web)]))); setRbp(Object.fromEntries(all.map(([k, t]) => [k, String(t.webR ?? t.web)]))); setVbp(Object.fromEntries(all.map(([k, t]) => [k, String(t.webV ?? t.webR ?? t.web)]))); setPbp(Object.fromEntries(all.map(([k, t]) => [k, String(t.webV ?? t.webR ?? t.web)]))); }} className="rounded-lg border border-slate-600 px-3 py-1.5 text-slate-200">Copy website price for all products</button>
             <button type="button" onClick={() => { setBp({}); setRbp({}); setVbp({}); setPbp({}); }} className="rounded-lg border border-slate-600 px-3 py-1.5 text-slate-200">Clear bot prices (follow the website)</button>
             <span className="text-slate-500">Boxes: user / reseller / VIP price in the bot. Empty box = website price for that group. Press Save bot products.</span>
+          </div>
+        )}
+        {dirty && (
+          <div className="fixed inset-x-3 bottom-3 z-50 mx-auto flex max-w-xl items-center justify-between gap-3 rounded-xl border border-amber-400/60 bg-slate-900/95 px-4 py-3 shadow-2xl backdrop-blur">
+            <span className="text-xs font-semibold text-amber-300">Not saved yet! Your bot price changes are not live.</span>
+            <button disabled={busy} onClick={saveProducts} className="shrink-0 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-bold text-black disabled:opacity-40">Save now</button>
           </div>
         )}
         {groups && groups.length > 0 && <button disabled={busy} onClick={saveProducts} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Save bot products</button>}
