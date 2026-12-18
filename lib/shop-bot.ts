@@ -684,7 +684,7 @@ async function resellerDo(ctx: Ctx) {
 /** Resellers can pay the store's VIP price from their wallet and become VIP sellers. */
 async function vipOffer(ctx: Ctx) {
   const { cfg, user, tenant } = ctx;
-  if (!user || !cfg.features.vip || cfg.vipPrice < 1 || user.tier !== "reseller") return home(ctx);
+  if (!user || !cfg.features.vip || cfg.vipPrice < 1 || user.tier !== "reseller" || user.realRole !== "reseller") return home(ctx);
   const v = await loadVipRole(tenant.id);
   if (isVipUser(v, user.username)) return say(ctx, "👑 You are already a <b>VIP seller</b>.", [[cb("‹ Menu", "h")]]);
   const bal = (await getBalance(tenant.id, user.username)) ?? 0;
@@ -697,7 +697,7 @@ async function vipOffer(ctx: Ctx) {
 }
 async function vipDo(ctx: Ctx) {
   const { cfg, user, tenant } = ctx;
-  if (!user || !cfg.features.vip || cfg.vipPrice < 1 || user.tier !== "reseller") return home(ctx);
+  if (!user || !cfg.features.vip || cfg.vipPrice < 1 || user.tier !== "reseller" || user.realRole !== "reseller") return home(ctx);
   if (!canTransact(tenant)) return say(ctx, esc(SUSPENDED_MESSAGE), [[cb("‹ Menu", "h")]]);
   const lock = `vipup:${tenant.id}:${user.username}`;
   if (!acquire(lock)) return say(ctx, "Please wait, your upgrade is processing.", [[cb("‹ Menu", "h")]]);
