@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Loader2, Save } from "lucide-react";
 import StoreOptionsCard from "@/components/admin/StoreOptionsCard";
 import LaunchButtonToggle from "@/components/admin/LaunchButtonToggle";
+import SiteRoleMode from "@/components/admin/SiteRoleMode";
 import JoinPopupToggle from "@/components/admin/JoinPopupToggle";
 import LivePreview from "@/components/admin/LivePreview";
 import ImageUploader from "@/components/admin/ImageUploader";
@@ -125,6 +126,7 @@ export default function BrandingManager() {
 
       <LaunchButtonToggle />
       <JoinPopupToggle />
+      <SiteRoleMode />
 
       <button type="button" onClick={resetDesign} disabled={saving} className="w-full rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-bold text-amber-300 cursor-pointer disabled:opacity-50">&#8634; Undo all changes: back to the original website design</button>
 

@@ -1,3 +1,4 @@
+import { loadSiteMode, siteVip } from "@/lib/site-mode";
 import { tdb } from "@/lib/tenant-db";
 import { OWNER_TENANT_ID } from "@/lib/tenant";
 import { allProducts } from "@/lib/products";
@@ -124,7 +125,7 @@ export async function getTrustedQuote(params: {
 
     // VIP role price (common for every VIP reseller); a reseller's individual price below still wins.
     const vipRole = await loadVipRole(params.tenantId);
-    if (isVipUser(vipRole, params.username)) {
+    if (isVipUser(vipRole, params.username) || siteVip(await loadSiteMode(params.tenantId), params.username, "reseller")) {
       const vp = vipRole.prices[vipKey(productName, duration)];
       if (vp && vp > 0) price = vp;
     }

@@ -1,5 +1,6 @@
 "use client";
 
+import SimpleNav from "@/components/admin/SimpleNav";
 import { categoryLabel } from "@/lib/categories";
 import { ChangePasswordButton } from "@/components/change-password";
 import { useEffect, useState, useMemo } from "react";
@@ -279,6 +280,10 @@ export default function AdminPage() {
   const [purchases, setPurchases] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<Tab>("overview");
+  const [simpleNav, setSimpleNav] = useState(false);
+  const [simpleOpen, setSimpleOpen] = useState(false);
+  useEffect(() => { try { setSimpleNav(localStorage.getItem("admin_simple_menu") === "1"); } catch {} }, []);
+  const flipSimple = () => setSimpleNav((v) => { const n = !v; try { localStorage.setItem("admin_simple_menu", n ? "1" : "0"); } catch {} return n; });
   // Welcome steps card (co-admin only): server says whether the first 5 days are still running; X hides it for this login session.
   const [welcomeOn, setWelcomeOn] = useState(false);
   const [welcomeClosed, setWelcomeClosed] = useState(false);
@@ -872,6 +877,10 @@ export default function AdminPage() {
             </div>
 
             <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+              <label className="flex items-center gap-1.5 text-[11px] font-semibold text-violet-200 border border-violet-500/30 bg-violet-500/10 px-2.5 py-1.5 rounded-full cursor-pointer select-none">
+                <input type="checkbox" checked={simpleNav} onChange={flipSimple} className="h-3.5 w-3.5" />
+                Simple menu
+              </label>
               <div className="hidden sm:flex items-center gap-2 text-xs text-emerald-400 border border-emerald-500/20 bg-emerald-500/10 px-3 py-1.5 rounded-full">
                 <Activity className="h-3.5 w-3.5" />
                 <span className="font-medium">System Live</span>
@@ -890,7 +899,7 @@ export default function AdminPage() {
         </header>
 
         {/* PHONE: one big button opens a grid of large, easy-to-tap pages */}
-        <nav className="md:hidden border-b border-slate-800 bg-[#0A0E14]/95 backdrop-blur-md">
+        <nav style={simpleNav ? { display: "none" } : undefined} className="md:hidden border-b border-slate-800 bg-[#0A0E14]/95 backdrop-blur-md">
           <button onClick={() => setMenuOpen((v) => !v)} aria-expanded={menuOpen}
             className="flex w-full items-center justify-between px-4 py-3 text-sm font-bold text-white cursor-pointer">
             <span className="flex items-center gap-2">{menuOpen ? <X className="h-4 w-4" /> : <LayoutDashboard className="h-4 w-4 text-indigo-400" />}{menuOpen ? "Close menu" : activeLabel}</span>
@@ -913,7 +922,7 @@ export default function AdminPage() {
           )}
         </nav>
 
-        <nav className="hidden md:block border-b border-slate-800 bg-[#0A0E14]/95 backdrop-blur-md">
+        <nav style={simpleNav ? { display: "none" } : undefined} className="hidden md:block border-b border-slate-800 bg-[#0A0E14]/95 backdrop-blur-md">
           <div className="max-w-7xl mx-auto px-4 md:px-8 flex gap-1 overflow-x-auto">
             {TABS.map((tab) => {
               const Icon = tab.icon;
@@ -942,6 +951,7 @@ export default function AdminPage() {
             })}
           </div>
         </nav>
+        {simpleNav && <SimpleNav tabs={TABS as any} active={activeTab} onSelect={(id) => setActiveTab(id as Tab)} open={simpleOpen} setOpen={setSimpleOpen} name={brand.isOwner ? "JPrimeCheats" : brand.name} />}
       </div>
 
       <main className="max-w-7xl mx-auto p-4 md:p-8">

@@ -1,3 +1,4 @@
+import { loadSiteMode, effectiveRole } from "@/lib/site-mode";
 import crypto from "crypto";
 import { cookies, headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
@@ -294,12 +295,13 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     return null;
   }
 
+  const siteMode = await loadSiteMode(tenant.id);
   return {
     tenantId: tenant.id,
     id: row.id == null ? null : String(row.id),
     username: String(row.username),
     email: row.email ? String(row.email) : null,
-    role: String(row.role || "user"),
+    role: effectiveRole(siteMode, String(row.username), String(row.role || "user")),
   };
 }
 
