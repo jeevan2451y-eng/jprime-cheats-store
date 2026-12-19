@@ -1,5 +1,6 @@
 "use client";
 
+import ApiProductIds from "@/components/admin/ApiProductIds";
 import SimpleNav from "@/components/admin/SimpleNav";
 import { categoryLabel } from "@/lib/categories";
 import { ChangePasswordButton } from "@/components/change-password";
@@ -1471,7 +1472,7 @@ export default function AdminPage() {
         )}
 
         {/* PRODUCTS (catalog manager — reads/writes products_catalog only) */}
-        {activeTab === "products" && <ProductManager isOwner={isOwnerAdmin} />}
+        {activeTab === "products" && (<><ProductManager isOwner={isOwnerAdmin} /><div className="mt-4"><ApiProductIds /></div></>)}
 
         {/* VIP PRICES (per-reseller custom prices — reseller_price_overrides) */}
         {activeTab === "vip" && (<><VipRoleManager resellers={resellerOptions} /><VipPriceManager resellers={resellerOptions} /></>)}

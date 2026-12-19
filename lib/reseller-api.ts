@@ -229,3 +229,54 @@ export async function buyByPid(tenantId: string, username: string, pidRaw: unkno
 }
 
 export const walletBalance = async (tenantId: string, username: string) => (await getBalance(tenantId, username)) ?? 0;
+
+
+/* ---------------- admin: edit Product IDs ---------------- */
+
+export async function adminPidList(tenantId: string) {
+  const cat = await loadCatalogRows(tenantId);
+  const raw: { product: string; duration: string; key: string }[] = [];
+  for (const p of cat) for (const t of p.tiers) { const duration = String(t?.duration ?? "").trim(); if (duration && rupees(t?.priceINR) != null) raw.push({ product: p.name, duration, key: pidKey(p.name, duration) }); }
+  const map = await assignPids(tenantId, raw.map((x) => x.key));
+  const { data } = await readSetting(tenantId, PIDS);
+  const next = Number(data?.value?.next) || FIRST_PID;
+  return { next, items: raw.map((x) => ({ ...x, pid: map[x.key] })).sort((a, b) => a.pid - b.pid) };
+}
+
+async function pidBook(tenantId: string): Promise<PidBook> {
+  const { data } = await readSetting(tenantId, PIDS);
+  const v = data?.value;
+  return v && typeof v === "object" && v.map ? { next: Number(v.next) || FIRST_PID, map: { ...v.map } } : { next: FIRST_PID, map: {} };
+}
+const okPid = (n: number) => Number.isInteger(n) && n >= 1 && n <= 999999;
+
+export async function adminSetPid(tenantId: string, key: string, pid: number): Promise<{ ok: boolean; error?: string }> {
+  if (!okPid(pid)) return { ok: false, error: "ID must be a whole number from 1 to 999999." };
+  const book = await pidBook(tenantId);
+  if (!(key in book.map)) return { ok: false, error: "Product not found." };
+  for (const [k, v] of Object.entries(book.map)) if (k !== key && v === pid) return { ok: false, error: `ID ${String(pid).padStart(3, "0")} is already used by ${k.replace("::", " · ")}.` };
+  book.map[key] = pid;
+  book.next = Math.max(book.next, pid + 1);
+  await writeSetting(tenantId, PIDS, book);
+  return { ok: true };
+}
+export async function adminSetNext(tenantId: string, next: number): Promise<{ ok: boolean; error?: string }> {
+  if (!okPid(next)) return { ok: false, error: "Number must be from 1 to 999999." };
+  const book = await pidBook(tenantId);
+  if (Object.values(book.map).some((v) => v >= next)) return { ok: false, error: "Pick a number higher than every ID already used." };
+  book.next = next;
+  await writeSetting(tenantId, PIDS, book);
+  return { ok: true };
+}
+/** Renumber every product 1,2,3... in the current list order (group ids are kept). */
+export async function adminRenumber(tenantId: string) {
+  const { items } = await adminPidList(tenantId);
+  const book = await pidBook(tenantId);
+  const groups = Object.entries(book.map).filter(([k]) => k.startsWith("group::"));
+  const map: Record<string, number> = {};
+  items.forEach((it, i) => { map[it.key] = i + 1; });
+  const used = new Set(Object.values(map));
+  let g = items.length;
+  for (const [k, v] of groups) { if (used.has(v)) { g += 1; while (used.has(g)) g += 1; map[k] = g; used.add(g); } else { map[k] = v; used.add(v); } }
+  await writeSetting(tenantId, PIDS, { next: Math.max(items.length, ...Object.values(map)) + 1, map });
+}
