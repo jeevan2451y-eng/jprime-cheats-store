@@ -1,3 +1,5 @@
+import { isVipUser, loadVipRole, vipKey } from "@/lib/vip-role";
+import { loadSiteMode, siteVip } from "@/lib/site-mode";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { readSetting, writeSetting, tdb } from "@/lib/tenant-db";
 import { allProducts } from "@/lib/products";
@@ -117,6 +119,8 @@ const rupees = (v: unknown) => { const n = parseFloat(String(v ?? "").replace(/[
 
 /** Every product duration the reseller can buy, with THEIR price, a Product ID and stock. */
 export async function listItems(tenantId: string, username: string, opts: { fresh?: boolean } = {}): Promise<ApiItem[]> {
+  const [vipRole, siteM] = await Promise.all([loadVipRole(tenantId), loadSiteMode(tenantId)]);
+  const isVip = isVipUser(vipRole, username) || siteVip(siteM, username, "reseller");
   const [cat, prices, vip] = await Promise.all([
     loadCatalogRows(tenantId),
     tdb(tenantId).from("product_prices").select("product_name, duration, price_inr, reseller_price"),
@@ -142,7 +146,9 @@ export async function listItems(tenantId: string, username: string, opts: { fres
     const o = over.get(k);
     const retail = o?.retail ?? rupees(t.priceINR) ?? 0;
     const reseller = o?.reseller ?? (t.resellerPrice != null ? rupees(t.resellerPrice) : null);
-    const price = vipMap.get(k) ?? reseller ?? retail;
+    // same order as the real purchase: private price > VIP role price > reseller price > normal price
+    const vipRolePrice = isVip ? vipRole.prices[vipKey(p.name, duration)] : undefined;
+    const price = vipMap.get(k) ?? (vipRolePrice && vipRolePrice > 0 ? vipRolePrice : undefined) ?? reseller ?? retail;
     const mode = deliveryModeForTier(t ?? {}, p.fulfillmentType);
     let stock: number | null = null;
     if (mode === "LOCAL") { const c = await countLocalStock(tenantId, p.name, duration, { fresh: opts.fresh }); stock = c.ok ? c.data : null; }

@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
       brandName: b?.brandName, slug: String(b?.slug ?? "").trim().toLowerCase(), telegramUsername: b?.telegramUsername,
       contactEmail: b?.contactEmail, contactPhone: b?.contactPhone, coadminUsername: b?.coadminUsername, coadminPassword: b?.coadminPassword,
       domainChoice: b?.domainChoice === "custom" ? "custom" : "free", customDomain: b?.customDomain,
-      mainUsername: b?.mainUsername, mainPassword: b?.mainPassword,
+      mainUsername: b?.mainUsername, mainPassword: b?.mainPassword, plan: String(b?.plan ?? ""),
     });
     return l.ok
       ? NextResponse.json({ success: true, launched: true, url: l.url, expiresAt: l.expiresAt, custom: l.custom }, { headers: NO_STORE })

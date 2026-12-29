@@ -27,6 +27,7 @@ export default function LaunchPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [copied, setCopied] = useState(false);
+  const [plan, setPlan] = useState("");
   const timer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
@@ -58,7 +59,7 @@ export default function LaunchPage() {
   async function submit() {
     setBusy(true); setErr("");
     try {
-      const body = { ...f, domainChoice: choice, customDomain: choice === "custom" ? f.customDomain : "" };
+      const body = { ...f, plan, domainChoice: choice, customDomain: choice === "custom" ? f.customDomain : "" };
       const r = await fetch("/api/tenant/apply", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const j = await r.json();
       if (!r.ok || !j.success) setErr(j.error || "Could not launch. Please try again.");
@@ -101,7 +102,7 @@ export default function LaunchPage() {
               <ol className="list-decimal pl-5 space-y-1.5 text-sm text-white/70">
                 <li>Open your link and log in with the admin username and password you just chose.</li>
                 <li>Go to <b>Admin</b>: add your products, set your colors in <b>Branding</b>.</li>
-                <li>Your free trial ends on <b>{new Date(done.expiresAt).toLocaleDateString()}</b>. Pay from <b>Admin &gt; Subscription</b>.</li>
+                <li>{trial > 0 ? "Your free trial ends on" : "Your plan is active until"} <b>{new Date(done.expiresAt).toLocaleDateString()}</b>. Renew from <b>Admin &gt; Subscription</b>.</li>
               </ol>
               {done.custom && !done.custom.error && (
                 <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 space-y-2">
@@ -191,10 +192,10 @@ export default function LaunchPage() {
               {opts?.plans && (
                 <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
                   <p className="text-sm font-semibold text-white">Price</p>
-                  <p className="text-xs text-emerald-300 mt-1">{trial > 0 ? `First ${trial} days are FREE. No payment needed now.` : "No free trial. Pick a plan and pay from Admin > Subscription after launch."}</p>
+                  <p className="text-xs text-emerald-300 mt-1">{trial > 0 ? `First ${trial} days are FREE. No payment needed now.` : "No free trial. Pick a plan below: it is paid from your wallet now, and you get your website link right after payment."}</p>
                   <div className="mt-2 grid grid-cols-3 gap-2 text-center">
                     {Object.entries(opts.plans).map(([k, p]) => (
-                      <div key={k} className="rounded-lg border border-white/10 px-2 py-2">
+                      <div key={k} onClick={() => { if (trial <= 0) setPlan(k); }} className={`rounded-lg border px-2 py-2 ${trial <= 0 ? "cursor-pointer" : ""} ${trial <= 0 && plan === k ? "border-emerald-400 bg-emerald-500/10" : "border-white/10"}`}>
                         <p className="text-[11px] text-white/50">{p.label}</p>
                         <p className="text-sm font-bold text-white">₹{p.price}</p>
                         <p className="text-[10px] text-white/40">{p.days} days{p.note ? ` · ${p.note}` : ""}</p>
@@ -207,7 +208,7 @@ export default function LaunchPage() {
 
               {err && <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">{err}</p>}
               {opts && !opts.selfService && <p className="text-xs text-amber-300">Instant launch is not open yet. Your form will be sent to the owner for approval.</p>}
-              <button onClick={submit} disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 py-3.5 text-sm font-bold text-white disabled:opacity-50 cursor-pointer">
+              <button onClick={submit} disabled={busy || (trial <= 0 && !plan)} className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 py-3.5 text-sm font-bold text-white disabled:opacity-50 cursor-pointer">
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Rocket className="h-4 w-4" />}Launch my website
               </button>
             </div>

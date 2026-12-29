@@ -157,6 +157,7 @@ export type LaunchInput = {
   brandName: string; slug: string; telegramUsername: string; contactEmail: string; contactPhone: string;
   coadminUsername: string; coadminPassword: string; domainChoice: "free" | "custom"; customDomain?: string;
   mainUsername?: string; mainPassword?: string;   // needed when launching from a co-admin store
+  plan?: string;                                  // required (and paid now) when the free trial is OFF
 };
 
 /**
@@ -195,6 +196,17 @@ export async function launchStore(
     customHost = p.host;
   }
 
+  // Free trial OFF: the plan is paid NOW from the wallet. No payment = no store and no link.
+  const planKey = String(input.plan ?? "");
+  if (opts.trialDays <= 0) {
+    const pv: any = (opts.plans as any)[planKey];
+    if (!pv) return { ok: false, error: "Choose a plan to launch your website.", status: 400 };
+    const b = await supabaseAdmin.rpc("jprime_t_wallet_get_balance", { p_tenant: parentId ?? OWNER_TENANT_ID, p_username: payer });
+    const bal = b.error ? null : Number(b.data ?? 0);
+    if (bal === null) return { ok: false, error: "Could not check your wallet. Try again.", status: 503 };
+    if (bal < Number(pv.price)) return { ok: false, error: `Not enough wallet balance. This plan costs Rs ${pv.price} and you have Rs ${bal}. Add money to your wallet first, then launch.`, status: 402 };
+  }
+
   const sub = await submitApplication(applicant, tenant, {
     brandName: input.brandName, slug: input.slug, telegramUsername: input.telegramUsername, inventoryMode: "own_api",
     contactEmail: input.contactEmail, contactPhone: input.contactPhone, coadminUsername: input.coadminUsername, coadminPassword: input.coadminPassword,
@@ -231,6 +243,17 @@ export async function launchStore(
     return { ok: false, error: "Your store was created but could not be switched on. Contact support.", status: 500 };
   }
 
+  let paidUntil: string | null = null;
+  if (opts.trialDays <= 0) {
+    const nt: Tenant = { id: made.tenant_id, slug: input.slug, kind: "coadmin", status: "active", brandName: input.brandName, inventoryMode: "own_api", sharedStockAllowed: false, telegramUsername: input.telegramUsername.replace(/^@/, "") } as Tenant;
+    const paid = await subscribe(nt, planKey, actor);
+    if (!paid.ok) {
+      await setStoreStatus(made.tenant_id, "suspended", "self-service launch: plan payment failed", actor);
+      return { ok: false, error: paid.error, status: 402 };
+    }
+    paidUntil = paid.expiresAt;
+  }
+
   let custom: any = null;
   if (wantCustom) {
     // the owner's "allowed" switch is turned on by the reseller's own choice at launch
@@ -239,7 +262,7 @@ export async function launchStore(
     const r = await requestCustomDomain(t, actor, customHost);
     custom = r.ok ? (await domainState(made.tenant_id)).custom : { error: r.error };
   }
-  return { ok: true, url: `https://${made.host}`, expiresAt: String((trial.data as any).expires_at), custom };
+  return { ok: true, url: `https://${made.host}`, expiresAt: paidUntil ?? String((trial.data as any).expires_at), custom };
 }
 
 /** A sub-store starts with the SAME design and colours as the co-admin store it was launched from (logo, name and texts stay its own); it can still change them in its Branding tab. */

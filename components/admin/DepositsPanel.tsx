@@ -9,16 +9,17 @@ const isToday = (iso: string | null) => !!iso && new Date(iso).toDateString() ==
 
 function useDeposits() {
   const [rows, setRows] = useState<Dep[] | null>(null);
+  const [totals, setTotals] = useState<{ today: number; week: number; month: number; weekCount: number; monthCount: number } | null>(null);
   const load = useCallback(async () => {
-    try { const j = await (await fetch("/api/admin/deposits", { cache: "no-store" })).json(); setRows(j.success ? j.deposits : []); } catch { setRows([]); }
+    try { const j = await (await fetch("/api/admin/deposits", { cache: "no-store" })).json(); setRows(j.success ? j.deposits : []); setTotals(j.success ? j.totals ?? null : null); } catch { setRows([]); }
   }, []);
   useEffect(() => { load(); }, [load]);
-  return { rows, load };
+  return { rows, load, totals };
 }
 
 /** Small box for the Overview page: money added to wallets today. */
 export function TodayDepositsCard() {
-  const { rows } = useDeposits();
+  const { rows, totals } = useDeposits();
   const today = useMemo(() => (rows ?? []).filter((d) => isToday(d.at)), [rows]);
   const total = today.reduce((s, d) => s + d.amount, 0);
   return (
@@ -26,6 +27,12 @@ export function TodayDepositsCard() {
       <div className="flex items-center gap-2 text-xs text-slate-400"><Wallet className="h-4 w-4 text-sky-400" />Today's deposits</div>
       <p className="mt-2 text-2xl font-bold text-white">{rows ? inr(total) : "…"}</p>
       <p className="text-[11px] text-slate-500">{rows ? `${today.length} top-up${today.length === 1 ? "" : "s"} today` : ""}</p>
+      {totals && (
+        <div className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-800 pt-3">
+          <div><p className="text-[11px] text-slate-400">Last 7 days</p><p className="text-lg font-bold text-white">{inr(totals.week)}</p><p className="text-[10px] text-slate-500">{totals.weekCount} top-ups</p></div>
+          <div><p className="text-[11px] text-slate-400">This month</p><p className="text-lg font-bold text-white">{inr(totals.month)}</p><p className="text-[10px] text-slate-500">{totals.monthCount} top-ups</p></div>
+        </div>
+      )}
     </div>
   );
 }

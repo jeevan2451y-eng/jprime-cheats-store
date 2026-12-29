@@ -279,6 +279,7 @@ export default function AdminPage() {
   const [keys, setKeys] = useState<any[]>([]);
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [purchases, setPurchases] = useState<any[]>([]);
+  const [purchaseTotal, setPurchaseTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<Tab>("overview");
   const [simpleNav, setSimpleNav] = useState(false);
@@ -444,6 +445,7 @@ export default function AdminPage() {
     setKeys(stockData);
     setUsers(enrichedUsers);
     setPurchases(purchaseData);
+    setPurchaseTotal(typeof json.purchaseTotal === "number" ? json.purchaseTotal : null);
     setPriceOverrides(overrideMap);
     setStatusOverrides(statusMap);
     return overrideMap;
@@ -990,7 +992,7 @@ export default function AdminPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <StatCard icon={Package} label="Available Stock" value={keys.length} accent="bg-blue-500/10 text-blue-400" sub="Unused keys across all products" />
               <StatCard icon={Users} label="Registered Users" value={users.length} accent="bg-violet-500/10 text-violet-400" sub="Managed active accounts" />
-              <StatCard icon={ShoppingCart} label="Total Purchases" value={purchases.length} accent="bg-amber-500/10 text-amber-400" sub="All-time completed orders" />
+              <StatCard icon={ShoppingCart} label="Total Purchases" value={purchaseTotal ?? purchases.length} accent="bg-amber-500/10 text-amber-400" sub="All-time completed orders" />
               <StatCard icon={Calendar} label="Today's Sales" value={todayPurchases.length} accent="bg-emerald-500/10 text-emerald-400" sub={`₹${todayRevenue.toFixed(2)} revenue today`} />
             </div>
 

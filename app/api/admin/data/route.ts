@@ -19,6 +19,19 @@ const STATUS_ROW = "__status__";
 const OWNER_ROLES = ["user", "reseller", "admin"];
 const TENANT_ROLES = ["user", "reseller"];
 
+/** The database answers at most 1000 rows per request: read in pages so big stores are never cut off. */
+async function pageAll(make: (from: number, to: number) => PromiseLike<{ data: any; error: any }>, max: number): Promise<{ data: any[]; error: any }> {
+  const out: any[] = [];
+  for (let from = 0; from < max; from += 1000) {
+    const r = await make(from, Math.min(from + 999, max - 1));
+    if (r.error) return { data: [], error: r.error };
+    const rows = (r.data as any[]) || [];
+    out.push(...rows);
+    if (rows.length < 1000) break;
+  }
+  return { data: out, error: null };
+}
+
 function fail(error: string, status = 400) {
   return NextResponse.json({ success: false, error }, { status, headers: NO_STORE });
 }
@@ -44,9 +57,9 @@ export async function GET(request: NextRequest) {
     // which silently hid keys from the Stock Keys list and the Stock Matrix.
     const [stock, users, wallets, purchases, prices, catalog] = await Promise.all([
       fetchAllUnusedStock(auth.tenant.id),
-      db.from("users").select("*"),
-      db.from("wallets").select("username, balance"),
-      db.from("purchase_history").select("*").order("id", { ascending: false }).limit(5000),
+      pageAll((a, b) => db.from("users").select("*").order("id", { ascending: true }).range(a, b), 50000),
+      pageAll((a, b) => db.from("wallets").select("username, balance").order("username", { ascending: true }).range(a, b), 50000),
+      pageAll((a, b) => db.from("purchase_history").select("*").order("id", { ascending: false }).range(a, b), 5000),
       db.from("product_prices").select("*"),
       db.from("products_catalog").select("product_id, name, data").order("id", { ascending: true }),
     ]);
@@ -67,6 +80,8 @@ export async function GET(request: NextRequest) {
     }
 
     const stockKeys = stock.ok ? stock.data : [];
+    const pc = await db.from("purchase_history").select("id", { count: "exact", head: true });
+    const purchaseTotal = !pc.error && typeof pc.count === "number" ? pc.count : (purchases.data || []).length;
 
     const safeUsers = (users.data || []).map((u: any) => {
       const { password, ...rest } = u;
@@ -114,6 +129,7 @@ export async function GET(request: NextRequest) {
         users: safeUsers,
         wallets: wallets.data || [],
         purchases: purchases.data || [],
+        purchaseTotal,
         priceRows: prices.data || [],
         products: dashboardProducts,
         me: { username: auth.user.username },
