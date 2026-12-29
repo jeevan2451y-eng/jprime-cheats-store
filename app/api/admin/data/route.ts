@@ -190,6 +190,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true }, { headers: NO_STORE });
     }
 
+    if (action === "delete_stock_bulk") {
+      const ids: number[] = Array.isArray(body.ids) ? Array.from(new Set((body.ids as unknown[]).map(Number).filter((n) => Number.isFinite(n)))).slice(0, 500) : [];
+      if (!ids.length) return fail("Nothing ticked.");
+      // only UNUSED keys can be deleted here: sold keys stay in the records
+      const { data, error } = await db.from("stock_keys").delete().in("id", ids).eq("is_used", false).select("id");
+      if (error) return fail("Could not delete keys.", 500);
+      return NextResponse.json({ success: true, deleted: (data as any[] | null)?.length ?? 0 }, { headers: NO_STORE });
+    }
+
     /* ---------- prices / status ---------- */
     if (action === "save_prices") {
       const rows: any[] = Array.isArray(body.rows) ? body.rows : [];

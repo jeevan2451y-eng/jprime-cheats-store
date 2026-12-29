@@ -1,5 +1,6 @@
 "use client";
 
+import StockList from "@/components/admin/StockList";
 import ApiProductIds from "@/components/admin/ApiProductIds";
 import SimpleNav from "@/components/admin/SimpleNav";
 import { categoryLabel } from "@/lib/categories";
@@ -1191,29 +1192,7 @@ export default function AdminPage() {
                 </div>
               }
             >
-              <div className="max-h-[420px] overflow-y-auto custom-scrollbar space-y-2.5">
-                {keys.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-6 text-center">No keys in stock.</p>
-                ) : filteredKeys.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-6 text-center">No keys match your search.</p>
-                ) : (
-                  filteredKeys.map((key, index) => (
-                    <div key={key.id || index} className="flex items-center justify-between gap-3 bg-slate-950/50 border border-slate-800 rounded-xl px-4 py-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold text-white truncate">{key.product_name}</p>
-                        <p className="text-[11px] text-slate-500">{key.duration}</p>
-                        <p className="text-[11px] text-slate-400 font-mono mt-1 truncate">{key.key_code}</p>
-                      </div>
-                      <button
-                        onClick={() => deleteStock(key.id)}
-                        className="text-slate-500 hover:text-rose-400 p-1.5 rounded-lg hover:bg-rose-500/10 transition-colors shrink-0 cursor-pointer"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
+              <StockList keys={filteredKeys} total={keys.length} onDeleteOne={deleteStock} onChanged={loadDashboard} />
             </SectionCard>
           </div>
         )}
