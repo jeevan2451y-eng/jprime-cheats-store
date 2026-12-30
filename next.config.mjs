@@ -16,6 +16,17 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  // Private VIP website: on its own host every page shows the VIP portal (admin, api and files stay normal).
+  async rewrites() {
+    const host = (process.env.VIP_PORTAL_HOST || "viplicence.adminshop.store").toLowerCase();
+    const has = [{ type: "host", value: host }];
+    return {
+      beforeFiles: [
+        { source: "/", has, destination: "/vip" },
+        { source: "/:path((?!api/|_next/|admin|vip|favicon|icon|apple-icon|images/|fonts/|.*\\..*).*)", has, destination: "/vip" },
+      ],
+    };
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

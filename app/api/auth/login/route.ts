@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { tdb } from "@/lib/tenant-db";
 import { currentTenant } from "@/lib/tenant";
+import { portalGate } from "@/lib/vip-portal";
 import {
   attachSessionCookie,
   clientIp,
@@ -67,6 +68,9 @@ export async function POST(request: NextRequest) {
     if (!user) {
       return NextResponse.json(INVALID, { status: 401, headers: NO_STORE });
     }
+
+    const gate = await portalGate(tenant.id, request.headers.get("x-forwarded-host") || request.headers.get("host"), String(user.username), String(user.role || "user"));
+    if (gate) return NextResponse.json({ success: false, error: gate }, { status: 403, headers: NO_STORE });
 
     let storedPassword = String(user.password);
 

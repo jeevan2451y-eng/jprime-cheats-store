@@ -56,7 +56,8 @@ function ownerHosts(): Set<string> {
     .split(",")
     .map(normalizeHost)
     .filter(Boolean);
-  return new Set([...BUILTIN_OWNER_HOSTS, ...extra]);
+  const portal = normalizeHost(process.env.VIP_PORTAL_HOST || "viplicence.adminshop.store");
+  return new Set([...BUILTIN_OWNER_HOSTS, portal, ...extra]);
 }
 
 /** Local dev and Vercel Preview deployments are the owner store unless mapped otherwise. */

@@ -1,5 +1,6 @@
 "use client";
 
+import VipPortalAdmin from "@/components/admin/VipPortalAdmin";
 import StockList from "@/components/admin/StockList";
 import ApiProductIds from "@/components/admin/ApiProductIds";
 import SimpleNav from "@/components/admin/SimpleNav";
@@ -1456,7 +1457,7 @@ export default function AdminPage() {
         {activeTab === "products" && (<><ProductManager isOwner={isOwnerAdmin} /><div className="mt-4"><ApiProductIds /></div></>)}
 
         {/* VIP PRICES (per-reseller custom prices — reseller_price_overrides) */}
-        {activeTab === "vip" && (<><VipRoleManager resellers={resellerOptions} /><VipPriceManager resellers={resellerOptions} /></>)}
+        {activeTab === "vip" && (<>{isOwnerAdmin && <VipPortalAdmin />}<VipRoleManager resellers={resellerOptions} /><VipPriceManager resellers={resellerOptions} /></>)}
 
         {/* PAYMENT GATEWAY (switch xyz / anuj, URLs and API keys) */}
         {activeTab === "gateway" && <GatewayManager />}

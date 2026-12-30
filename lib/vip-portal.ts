@@ -1,0 +1,58 @@
+import { readSetting, writeSetting, tdb } from "@/lib/tenant-db";
+import { OWNER_TENANT_ID, normalizeHost } from "@/lib/tenant";
+import { isVipUser, loadVipRole } from "@/lib/vip-role";
+
+/**
+ * Private website for VIP / private-price sellers (own sub-domain, same accounts and wallet).
+ * Nothing about roles or prices changes: this only decides WHERE a VIP seller may sign in.
+ */
+export const DEFAULT_PORTAL_HOST = "viplicence.adminshop.store";
+export const portalHost = () => normalizeHost(process.env.VIP_PORTAL_HOST || DEFAULT_PORTAL_HOST);
+export const isPortalHost = (raw: string | null | undefined) => normalizeHost(raw) === portalHost();
+
+const KEY = "vip_portal";
+export type PortalCfg = { enforce: boolean };
+const cache = new Map<string, { at: number; v: PortalCfg }>();
+
+export async function loadPortalCfg(tenantId: string): Promise<PortalCfg> {
+  const hit = cache.get(tenantId);
+  if (hit && Date.now() - hit.at < 15_000) return hit.v;
+  let v: PortalCfg = { enforce: false };
+  try { const r = await readSetting(tenantId, KEY); v = { enforce: r.data?.value?.enforce === true }; } catch {}
+  cache.set(tenantId, { at: Date.now(), v });
+  return v;
+}
+export async function savePortalCfg(tenantId: string, v: PortalCfg) {
+  cache.delete(tenantId);
+  return writeSetting(tenantId, KEY, { enforce: v.enforce === true });
+}
+
+/** VIP seller = real reseller who is in the VIP list or has at least one private price. Admins are always allowed. */
+export async function portalEligible(tenantId: string, username: string, role: string): Promise<boolean> {
+  const r = String(role || "user").toLowerCase();
+  if (r !== "user" && r !== "reseller") return true;
+  if (r === "user") return false;
+  if (isVipUser(await loadVipRole(tenantId), username)) return true;
+  const { data } = await tdb(tenantId).from("reseller_price_overrides").select("username").eq("username", username).limit(1);
+  return !!(data && data.length);
+}
+
+/** Message that blocks a sign-in, or null when the sign-in is fine. Only the owner store is affected. */
+export async function portalGate(tenantId: string, host: string | null | undefined, username: string, role: string): Promise<string | null> {
+  if (tenantId !== OWNER_TENANT_ID) return null;
+  const onPortal = isPortalHost(host);
+  const ok = await portalEligible(tenantId, username, role);
+  if (onPortal) return ok ? null : "This private portal is only for VIP sellers. Please use our main website.";
+  if (String(role).toLowerCase() === "reseller" && ok && (await loadPortalCfg(tenantId)).enforce) {
+    return `VIP seller accounts use the private website: https://${portalHost()}`;
+  }
+  return null;
+}
+
+/** Address to send a signed-in VIP seller to (shown on the main website), or null. */
+export async function portalUrlFor(tenantId: string, host: string | null | undefined, username: string, role: string): Promise<string | null> {
+  if (tenantId !== OWNER_TENANT_ID || isPortalHost(host)) return null;
+  if (String(role).toLowerCase() !== "reseller") return null;
+  if (!(await loadPortalCfg(tenantId)).enforce) return null;
+  return (await portalEligible(tenantId, username, role)) ? `https://${portalHost()}` : null;
+}

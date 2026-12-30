@@ -1,3 +1,4 @@
+import { isPortalHost } from "@/lib/vip-portal";
 import { NextRequest, NextResponse } from "next/server";
 import { tdb } from "@/lib/tenant-db";
 import { canTransact, currentTenant, SUSPENDED_MESSAGE } from "@/lib/tenant";
@@ -19,6 +20,9 @@ export async function POST(request: NextRequest) {
     }
     if (!canTransact(tenant)) {
       return NextResponse.json({ success: false, error: SUSPENDED_MESSAGE }, { status: 403, headers: NO_STORE });
+    }
+    if (isPortalHost(request.headers.get("x-forwarded-host") || request.headers.get("host"))) {
+      return NextResponse.json({ success: false, error: "Accounts on this private portal are created by the owner only." }, { status: 403, headers: NO_STORE });
     }
     const db = tdb(tenant.id);
 

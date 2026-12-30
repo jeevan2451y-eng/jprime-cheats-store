@@ -1,5 +1,6 @@
 "use client";
 
+import { VipRedirectNotice } from "@/components/vip-redirect-notice";
 import { useEffect } from "react";
 
 const USER_KEY = "user";
@@ -173,5 +174,5 @@ export function SessionTimeout() {
     };
   }, []);
 
-  return null;
+  return <VipRedirectNotice />;
 }
