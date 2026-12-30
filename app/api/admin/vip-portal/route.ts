@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { hashPassword, rateLimit, requireAdmin } from "@/lib/auth";
 import { OWNER_TENANT_ID } from "@/lib/tenant";
 import { tdb } from "@/lib/tenant-db";
-import { loadVipRole, saveVipRole } from "@/lib/vip-role";
+import { loadVipRole, saveVipRole, vipKey, round2 } from "@/lib/vip-role";
+import { listItems } from "@/lib/reseller-api";
 import { loadPortalCfg, portalHost, savePortalCfg } from "@/lib/vip-portal";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,13 @@ export async function GET(request: NextRequest) {
   const auth = await requireAdmin(request);
   if (!auth.ok) return auth.response;
   if (auth.tenant.id !== OWNER_TENANT_ID) return fail("Owner only.", 403);
-  return NextResponse.json({ success: true, host: portalHost(), enforce: (await loadPortalCfg(auth.tenant.id)).enforce }, { headers: NO_STORE });
+  const cfg = await loadPortalCfg(auth.tenant.id);
+  const out: any = { success: true, host: portalHost(), enforce: cfg.enforce, usdOn: cfg.usdOn, rate: cfg.rate };
+  if (request.nextUrl.searchParams.get("items") === "1") {
+    const [items, vr] = await Promise.all([listItems(auth.tenant.id, auth.user.username), loadVipRole(auth.tenant.id)]);
+    out.items = items.map((i) => { const k = vipKey(i.product, i.duration); const inr = vr.prices[k] ?? i.price; return { key: k, product: i.product, duration: i.duration, pid: i.product_id, inr, custom: vr.prices[k] != null }; });
+  }
+  return NextResponse.json(out, { headers: NO_STORE });
 }
 
 export async function POST(request: NextRequest) {
@@ -25,8 +32,35 @@ export async function POST(request: NextRequest) {
   const t = auth.tenant.id;
 
   if (b?.action === "enforce") {
-    await savePortalCfg(t, { enforce: b?.on === true });
+    const c = await loadPortalCfg(t);
+    await savePortalCfg(t, { ...c, enforce: b?.on === true });
     return NextResponse.json({ success: true, host: portalHost(), enforce: b?.on === true }, { headers: NO_STORE });
+  }
+
+  if (b?.action === "usd_cfg") {
+    const rate = Number(b?.rate);
+    if (!Number.isFinite(rate) || rate < 1 || rate > 1000) return fail("Rate must be between 1 and 1000 (rupees for 1 dollar).");
+    const c = await loadPortalCfg(t);
+    await savePortalCfg(t, { ...c, usdOn: b?.on !== false, rate: round2(rate) });
+    return NextResponse.json({ success: true, usdOn: b?.on !== false, rate: round2(rate) }, { headers: NO_STORE });
+  }
+
+  // Set VIP prices in dollars: saved as the common VIP price in rupees (dollar x rate), so billing stays correct everywhere.
+  if (b?.action === "usd_set") {
+    const c = await loadPortalCfg(t);
+    const prices = b?.prices && typeof b.prices === "object" ? (b.prices as Record<string, unknown>) : {};
+    const v = await loadVipRole(t);
+    const next = { ...v.prices };
+    let n = 0;
+    for (const [k, raw] of Object.entries(prices)) {
+      if (!k.includes("::") || n >= 500) continue;
+      if (raw === null || raw === "") { delete next[k]; n++; continue; }
+      const usd = Number(raw);
+      if (!Number.isFinite(usd) || usd <= 0 || usd > 100000) continue;
+      next[k] = round2(usd * c.rate); n++;
+    }
+    await saveVipRole(t, { ...v, prices: next });
+    return NextResponse.json({ success: true, saved: n }, { headers: NO_STORE });
   }
 
   if (b?.action === "create") {

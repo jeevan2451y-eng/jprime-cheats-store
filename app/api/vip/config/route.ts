@@ -1,0 +1,13 @@
+import { NextRequest, NextResponse } from "next/server";
+import { requireUser } from "@/lib/auth";
+import { loadPortalCfg } from "@/lib/vip-portal";
+
+export const dynamic = "force-dynamic";
+
+/** Dollar display settings for the private VIP website (balance and prices are still kept in rupees). */
+export async function GET(request: NextRequest) {
+  const auth = await requireUser(request);
+  if (!auth.ok) return auth.response;
+  const c = await loadPortalCfg(auth.tenant.id);
+  return NextResponse.json({ success: true, usdOn: c.usdOn, rate: c.rate }, { headers: { "Cache-Control": "private, no-store" } });
+}

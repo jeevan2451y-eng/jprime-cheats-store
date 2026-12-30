@@ -22,7 +22,8 @@ const TABS: { id: Tab; label: string; icon: any }[] = [
   { id: "api", label: "API Access", icon: Plug },
   { id: "account", label: "Account", icon: Lock },
 ];
-const inr = (n: number) => `₹${(Math.round(Number(n || 0) * 100) / 100).toLocaleString("en-IN")}`;
+const FX = { on: false, rate: 85 };
+const inr = (n: number) => FX.on ? `$${(Number(n || 0) / FX.rate).toFixed(2)}` : `₹${(Math.round(Number(n || 0) * 100) / 100).toLocaleString("en-IN")}`;
 const when = (s: any) => { const d = new Date(s); return isNaN(+d) ? "" : d.toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }); };
 
 function CopyBtn({ text }: { text: string }) {
@@ -69,6 +70,7 @@ export default function VipPortal() {
   const [txs, setTxs] = useState<any[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [walletOpen, setWalletOpen] = useState(false);
+  const [, setFx] = useState(0);
 
   const loadMe = useCallback(async () => {
     try { const j = await (await fetch("/api/auth/me", { cache: "no-store" })).json(); setMe(j?.success ? j.user : null); } catch { setMe(null); }
@@ -78,7 +80,8 @@ export default function VipPortal() {
   const allowed = !!me && (String(me.role).toLowerCase() !== "user" && (String(me.role).toLowerCase() !== "reseller" || me.vip === true || true));
   const loadData = useCallback(async () => {
     const get = (u: string) => fetch(u, { cache: "no-store" }).then((r) => r.json()).catch(() => ({}));
-    const [w, p, t, pn] = await Promise.all([get("/api/get-wallet"), get("/api/get-purchases"), get("/api/wallet-history"), get("/api/reseller/panel")]);
+    const [w, p, t, pn, cf] = await Promise.all([get("/api/get-wallet"), get("/api/get-purchases"), get("/api/wallet-history"), get("/api/reseller/panel"), get("/api/vip/config")]);
+    if (cf.success) { FX.on = cf.usdOn === true; FX.rate = Number(cf.rate) > 0 ? Number(cf.rate) : 85; setFx((n) => n + 1); }
     if (w.success) setBalance(Number(w.balance) || 0);
     setPurchases(Array.isArray(p.purchases) ? p.purchases : []);
     setTxs(Array.isArray(t.transactions) ? t.transactions : []);
@@ -163,7 +166,7 @@ export default function VipPortal() {
             {!txs.length && <p className="text-xs text-slate-500">No transactions yet.</p>}
           </Card>)}
 
-        {tab === "add" && <Card className="text-center space-y-3"><p className="text-sm text-slate-300">Add money to your wallet (UPI, auto-credited).</p><button onClick={() => setWalletOpen(true)} className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 px-6 py-3 text-sm font-bold cursor-pointer">Open Add Money</button></Card>}
+        {tab === "add" && <Card className="text-center space-y-3"><p className="text-sm text-slate-300">Add money to your wallet (UPI, auto-credited).{FX.on ? ` Rate: ₹${FX.rate} = $1. You pay in rupees, your balance shows in dollars.` : ""}</p><button onClick={() => setWalletOpen(true)} className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 px-6 py-3 text-sm font-bold cursor-pointer">Open Add Money</button></Card>}
         {tab === "reset" && <div className="rounded-2xl overflow-hidden"><KeyResetPage /></div>}
         {tab === "api" && <ResellerApiPanel />}
         {tab === "account" && (

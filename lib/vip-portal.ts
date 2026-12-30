@@ -11,20 +11,24 @@ export const portalHost = () => normalizeHost(process.env.VIP_PORTAL_HOST || DEF
 export const isPortalHost = (raw: string | null | undefined) => normalizeHost(raw) === portalHost();
 
 const KEY = "vip_portal";
-export type PortalCfg = { enforce: boolean };
+export type PortalCfg = { enforce: boolean; usdOn: boolean; rate: number };
+export const DEFAULT_RATE = 85;
 const cache = new Map<string, { at: number; v: PortalCfg }>();
 
 export async function loadPortalCfg(tenantId: string): Promise<PortalCfg> {
   const hit = cache.get(tenantId);
   if (hit && Date.now() - hit.at < 15_000) return hit.v;
-  let v: PortalCfg = { enforce: false };
-  try { const r = await readSetting(tenantId, KEY); v = { enforce: r.data?.value?.enforce === true }; } catch {}
+  let v: PortalCfg = { enforce: true, usdOn: true, rate: DEFAULT_RATE };
+  try {
+    const x = (await readSetting(tenantId, KEY)).data?.value;
+    if (x && typeof x === "object") { const r = Number(x.rate); v = { enforce: x.enforce !== false, usdOn: x.usdOn !== false, rate: Number.isFinite(r) && r > 0 ? r : DEFAULT_RATE }; }
+  } catch {}
   cache.set(tenantId, { at: Date.now(), v });
   return v;
 }
 export async function savePortalCfg(tenantId: string, v: PortalCfg) {
   cache.delete(tenantId);
-  return writeSetting(tenantId, KEY, { enforce: v.enforce === true });
+  return writeSetting(tenantId, KEY, { enforce: v.enforce === true, usdOn: v.usdOn !== false, rate: v.rate > 0 ? v.rate : DEFAULT_RATE });
 }
 
 /** VIP seller = real reseller who is in the VIP list or has at least one private price. Admins are always allowed. */

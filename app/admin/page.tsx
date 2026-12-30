@@ -1,9 +1,9 @@
 "use client";
 
-import VipPortalAdmin from "@/components/admin/VipPortalAdmin";
 import StockList from "@/components/admin/StockList";
 import ApiProductIds from "@/components/admin/ApiProductIds";
 import SimpleNav from "@/components/admin/SimpleNav";
+import VipPortalAdmin from "@/components/admin/VipPortalAdmin";
 import { categoryLabel } from "@/lib/categories";
 import { ChangePasswordButton } from "@/components/change-password";
 import { useEffect, useState, useMemo } from "react";
@@ -100,6 +100,7 @@ type Tab =
   | "status"
   | "products"
   | "vip"
+  | "vipportal"
   | "gateway"
   | "telegram"
   | "coadmins"
@@ -844,7 +845,7 @@ export default function AdminPage() {
     { id: "telegram", label: "Telegram", icon: Bell },
     { id: "shopbot", label: "Telegram bot", icon: Bot },
     ...(isOwnerAdmin
-      ? ([{ id: "coadmins", label: "Co-admins", icon: Store }, { id: "guildapi", label: "Guild partners", icon: Crown }, { id: "sarif", label: "Sarif", icon: KeyRound }] as { id: Tab; label: string; icon: any; count?: number }[])
+      ? ([{ id: "coadmins", label: "Co-admins", icon: Store }, { id: "guildapi", label: "Guild partners", icon: Crown }, { id: "sarif", label: "Sarif", icon: KeyRound }, { id: "vipportal", label: "VIP Portal", icon: Crown }] as { id: Tab; label: string; icon: any; count?: number }[])
       : []),
     { id: "branding", label: "Branding", icon: Palette },
     { id: "domain", label: "Domain", icon: Globe },
@@ -1457,7 +1458,7 @@ export default function AdminPage() {
         {activeTab === "products" && (<><ProductManager isOwner={isOwnerAdmin} /><div className="mt-4"><ApiProductIds /></div></>)}
 
         {/* VIP PRICES (per-reseller custom prices — reseller_price_overrides) */}
-        {activeTab === "vip" && (<>{isOwnerAdmin && <VipPortalAdmin />}<VipRoleManager resellers={resellerOptions} /><VipPriceManager resellers={resellerOptions} /></>)}
+        {activeTab === "vip" && (<><VipRoleManager resellers={resellerOptions} /><VipPriceManager resellers={resellerOptions} /></>)}
 
         {/* PAYMENT GATEWAY (switch xyz / anuj, URLs and API keys) */}
         {activeTab === "gateway" && <GatewayManager />}
@@ -1471,6 +1472,7 @@ export default function AdminPage() {
         {isOwnerAdmin && activeTab === "coadmins" && <CoAdminManager />}
         {isOwnerAdmin && activeTab === "guildapi" && (<><GuildPartnersManager /><GuildCreditsTool /></>)}
         {isOwnerAdmin && activeTab === "sarif" && <SarifManager />}
+        {isOwnerAdmin && activeTab === "vipportal" && <VipPortalAdmin />}
 
         {/* BRANDING (each store edits only its own) */}
         {activeTab === "branding" && <BrandingManager />}
