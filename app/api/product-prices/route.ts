@@ -27,5 +27,5 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ rows: [], error: "unavailable" }, { status: 200, headers: NO_STORE });
   }
 
-  return NextResponse.json({ rows: data || [] }, { headers: NO_STORE });
+  return NextResponse.json({ rows: data || [] }, { headers: { "Cache-Control": "public, s-maxage=15, stale-while-revalidate=60" } });
 }

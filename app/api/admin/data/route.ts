@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
       fetchAllUnusedStock(auth.tenant.id),
       pageAll((a, b) => db.from("users").select("*").order("id", { ascending: true }).range(a, b), 50000),
       pageAll((a, b) => db.from("wallets").select("username, balance").order("username", { ascending: true }).range(a, b), 50000),
-      pageAll((a, b) => db.from("purchase_history").select("*").order("id", { ascending: false }).range(a, b), 5000),
+      pageAll((a, b) => db.from("purchase_history").select("*").order("id", { ascending: false }).range(a, b), 2500),
       db.from("product_prices").select("*"),
       db.from("products_catalog").select("product_id, name, data").order("id", { ascending: true }),
     ]);

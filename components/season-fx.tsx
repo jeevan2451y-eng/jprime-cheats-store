@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { installFetchCache } from "@/lib/fetch-cache";
 
 type S = {
   name: string; emoji: string; c1: string; c2: string; glow: string; lights: string[];
@@ -50,6 +51,7 @@ export function SeasonFX({ season, store }: { season: string; store: string }) {
   const path = usePathname();
   const origDesign = useRef<string | null>(null);
   // the admin panel is always dark: switch the store design off there so light designs never make it unreadable
+  useEffect(() => { installFetchCache(); }, []);
   useEffect(() => {
     const el = document.documentElement;
     if (origDesign.current === null) origDesign.current = el.getAttribute("data-design") || "classic";

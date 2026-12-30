@@ -26,5 +26,5 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ count: null }, { headers: NO_STORE });
   }
 
-  return NextResponse.json({ count: result.data }, { headers: NO_STORE });
+  return NextResponse.json({ count: result.data }, { headers: { "Cache-Control": "public, s-maxage=10, stale-while-revalidate=30" } });
 }
