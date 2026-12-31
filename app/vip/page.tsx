@@ -316,9 +316,9 @@ function Deposit({ name, txs, onPay }: { name: string; txs: any[]; onPay: (inr: 
       <Card className="space-y-3">
         <Mark name={name} />
         <div className="relative z-10 rounded-lg border border-dashed border-violet-500/40 bg-violet-500/10 px-3 py-1.5 text-center text-[11px] text-violet-200">Private offer for <b>{name}</b> · do not share</div>
-        <div className="relative z-10 text-[11px] font-bold tracking-widest text-slate-400">SELECT AMOUNT (TAP TO PAY)</div>
+        <div className="relative z-10 text-[11px] font-bold tracking-widest text-slate-400">SELECT AMOUNT</div>
         <div className="relative z-10 grid grid-cols-2 gap-2.5">
-          {tiles.map((t) => <button key={t.pay} onClick={() => { setSel(t); if (method === "upi") onPay(String(t.pay)); }} className={`rounded-xl border p-2.5 text-left cursor-pointer ${sel.pay === t.pay ? "border-violet-400 bg-violet-600/20" : "border-white/10 bg-black/30"}`}><div className="flex justify-between text-[9px] text-slate-500"><span>PAY</span><span>GET</span></div><div className="flex justify-between text-sm font-extrabold"><span>₹{t.pay}</span><span className="text-emerald-400">{FX.on ? `$${t.get}` : `₹${t.get}`}</span></div></button>)}
+          {tiles.map((t) => <button key={t.pay} onClick={() => setSel(t)} className={`rounded-xl border p-2.5 text-left cursor-pointer ${sel.pay === t.pay ? "border-violet-400 bg-violet-600/20" : "border-white/10 bg-black/30"}`}><div className="flex justify-between text-[9px] text-slate-500"><span>PAY</span><span>GET</span></div><div className="flex justify-between text-sm font-extrabold"><span>₹{t.pay}</span><span className="text-emerald-400">{FX.on ? `$${t.get}` : `₹${t.get}`}</span></div></button>)}
         </div>
         <div className="relative z-10 text-[11px] font-bold tracking-widest text-slate-400">PAYMENT METHOD</div>
         <div className="relative z-10 grid grid-cols-2 gap-2.5">
@@ -326,7 +326,9 @@ function Deposit({ name, txs, onPay }: { name: string; txs: any[]; onPay: (inr: 
           <button onClick={() => setMethod("binance")} className={`rounded-xl border p-3 text-left cursor-pointer ${method === "binance" ? "border-amber-400 bg-amber-500/10" : "border-white/10 bg-black/30"}`}><div className="text-sm font-bold"><span className="mr-1.5 text-amber-400">◆</span>Binance</div><div className="text-[10px] text-slate-400">USDT</div></button>
         </div>
         {method === "binance" ? <div className="relative z-10 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-center"><div className="text-sm font-extrabold text-amber-200">Binance payment is coming soon</div><p className="mt-1 text-xs text-amber-100/80">USDT deposits will be available here shortly. Please use UPI for now.</p></div>
-          : <p className="relative z-10 text-center text-[11px] text-slate-400">Tap an amount to pay with UPI. Your balance is credited automatically.</p>}
+          : null}
+        <div className="relative z-10 rounded-xl border border-white/10 bg-black/30 p-3 text-sm space-y-1.5"><div className="flex justify-between"><span className="text-slate-400">You Pay</span><b>₹{sel.pay}.00</b></div><div className="flex justify-between"><span className="text-slate-400">You Get</span><b className="text-emerald-400">{FX.on ? `$${sel.get}` : `₹${sel.get}`}</b></div></div>
+        <button disabled={method !== "upi"} onClick={() => onPay(String(sel.pay))} className="relative z-10 w-full rounded-xl bg-gradient-to-r from-fuchsia-600 to-violet-600 py-3 text-sm font-extrabold disabled:opacity-40 cursor-pointer"><Lock className="inline h-4 w-4 mr-1.5 -mt-0.5" />PROCEED TO PAYMENT</button>
       </Card>
       <Card><Title icon={History}>Recent Deposits</Title>
         {deps.map((t, i) => <div key={i} className="mb-2 rounded-xl border-l-2 border-emerald-500 border border-white/10 bg-black/30 p-3"><div className="flex items-center justify-between text-sm font-bold"><span>UPI</span><span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-300">Completed</span></div><div className="flex justify-between text-xs"><span className="text-slate-400">₹{Number(t.amount).toFixed(2)}</span><b className="text-emerald-400">+{inr(Number(t.amount))}</b></div><div className="text-[10px] text-slate-600">{when(t.created_at)}</div></div>)}
@@ -405,19 +407,19 @@ function Subs({ allowed, balance, onChanged }: { allowed: boolean; balance: numb
 }
 
 function VipPay({ amount, username, onClose }: { amount: string; username: string; onClose: () => void }) {
-  const [step, setStep] = useState<"mobile" | "pay" | "done">("mobile");
+  const [step, setStep] = useState<"mobile" | "pay" | "done">("pay");
   const [mob, setMob] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const [pay, setPay] = useState<any>(null); const [left, setLeft] = useState(300); const [utr, setUtr] = useState(""); const [info, setInfo] = useState("");
   async function create(m: string) {
     setBusy(true); setErr("");
     try {
       const j = await (await fetch("/api/create-wallet-order", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, amount, mobile_number: m }) })).json();
-      if (!j.success) { setErr(j.error || j.message || "Could not start the payment."); setStep("mobile"); }
-      else { try { localStorage.setItem("jprime:vipMobile", m); } catch {} setPay(j.payment); setLeft(300); setStep("pay"); }
+      if (!j.success) { setErr(j.error || j.message || "Could not start the payment."); }
+      else { setPay(j.payment); setLeft(300); setStep("pay"); }
     } catch { setErr("Network error."); }
     setBusy(false);
   }
-  useEffect(() => { let m = ""; try { m = localStorage.getItem("jprime:vipMobile") || ""; } catch {} if (/^\d{10}$/.test(m)) { setMob(m); create(m); } }, []); // eslint-disable-line
+  useEffect(() => { create(`vip-${username}`.slice(0, 20)); }, []); // eslint-disable-line
   const verify = useCallback(async (auto: boolean) => {
     if (!pay) return;
     const needs = pay.needs_utr !== false;
@@ -435,10 +437,7 @@ function VipPay({ amount, username, onClose }: { amount: string; username: strin
     <div className="fixed inset-0 z-[60] overflow-y-auto bg-[#07070c]/95 backdrop-blur px-4 py-6">
       <div className="mx-auto max-w-sm">
         <button onClick={onClose} aria-label="Close" className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-[#111118] cursor-pointer"><X className="h-4 w-4" /></button>
-        {step === "mobile" && <Card className="space-y-3 !bg-[#111118]"><Title icon={QrCode}>Pay ₹{amount}</Title><p className="text-xs text-slate-400">Enter your 10-digit mobile number once. It is saved on this device.</p>
-          <input value={mob} onChange={(e) => setMob(e.target.value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" placeholder="10-digit mobile number" className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-3 text-sm" />
-          {err && <p className="text-xs text-rose-300">{err}</p>}
-          <button disabled={busy || mob.length !== 10} onClick={() => create(mob)} className="w-full rounded-xl bg-gradient-to-r from-fuchsia-600 to-violet-600 py-3 text-sm font-extrabold disabled:opacity-40 cursor-pointer">{busy ? "Please wait..." : "SHOW QR"}</button></Card>}
+        {step === "pay" && !pay && <Card className="space-y-3 text-center !bg-[#111118]"><Title icon={QrCode}>Pay ₹{amount}</Title>{err ? <><p className="text-xs text-rose-300">{err}</p><button onClick={() => create(`vip-${username}`.slice(0, 20))} className="w-full rounded-xl bg-gradient-to-r from-fuchsia-600 to-violet-600 py-3 text-sm font-extrabold cursor-pointer">TRY AGAIN</button></> : <p className="text-xs text-slate-400"><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />Preparing your QR...</p>}</Card>}
         {step === "pay" && pay && <div className="overflow-hidden rounded-3xl border border-emerald-500/20 bg-gradient-to-b from-[#0b1a17] to-[#0b0d18]">
           <div className="flex items-center justify-between px-5 pt-5"><div><div className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Scan &amp; pay</div><div className="text-3xl font-black text-white">₹{pay.amount}</div></div>
             <div className="text-right"><div className="text-[10px] uppercase tracking-widest text-slate-400">Expires in</div><div className={`font-mono text-xl font-bold ${left < 60 ? "text-rose-400" : "text-emerald-400"}`}>{mm}</div></div></div>
