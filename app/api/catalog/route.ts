@@ -6,6 +6,7 @@ import { allProducts } from "@/lib/products";
 import type { Product, PriceTier } from "@/lib/products";
 import { deliveryModeForTier, summarizeFulfillment } from "@/lib/delivery";
 import { sortRows } from "@/lib/product-order";
+import { hiddenIn, loadVisibility } from "@/lib/product-visibility";
 import { jprimeLiveSources, stockSourceOf } from "@/lib/api-system";
 
 export const dynamic = "force-dynamic";
@@ -231,6 +232,8 @@ export async function GET() {
         for (const p of products) { const v = live.get(p.name); if (v) p.status = v; }
       }
     } catch { /* keep catalogue status */ }
+
+    try { const vis = await loadVisibility(tenant.id); for (let i = products.length - 1; i >= 0; i--) if (hiddenIn(vis, products[i].name, "users")) products.splice(i, 1); } catch { /* keep list */ }
 
     if (products.length === 0) {
       return NextResponse.json(

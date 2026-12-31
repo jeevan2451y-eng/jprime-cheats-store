@@ -3,6 +3,8 @@ import { tdb } from "@/lib/tenant-db";
 import { canTransact, SUSPENDED_MESSAGE } from "@/lib/tenant";
 import { requireUser, rateLimit } from "@/lib/auth";
 import { getTrustedQuote } from "@/lib/pricing";
+import { hiddenIn, loadVisibility } from "@/lib/product-visibility";
+import { isPortalHost } from "@/lib/vip-portal";
 import { releaseProduct } from "@/lib/release-product";
 import { sendTelegramPurchase } from "@/lib/telegram";
 import { isResellerRole } from "@/lib/roles";
@@ -53,6 +55,13 @@ export async function POST(request: NextRequest) {
     const duration = String(body?.duration ?? "").trim();
 
     if (!productName || !duration) return fail("Missing required fields.", 400);
+
+    // Hidden products cannot be bought on the channel they are hidden from.
+    if (String(role).toLowerCase() !== "admin") {
+      const vis = await loadVisibility(tenantId);
+      const ch = isPortalHost(request.headers.get("host")) ? "vipweb" : String(role).toLowerCase() === "reseller" ? "resellers" : "users";
+      if (hiddenIn(vis, productName, ch)) return fail("This product is not available.", 404);
+    }
 
     // 1. Trusted price + status.
     const coupon = String(body?.coupon ?? "").trim().slice(0, 40);

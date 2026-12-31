@@ -1,6 +1,7 @@
 import { isVipUser, loadVipRole, vipKey } from "@/lib/vip-role";
 import { loadSiteMode, siteVip } from "@/lib/site-mode";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
+import { hiddenIn, loadVisibility } from "@/lib/product-visibility";
 import { readSetting, writeSetting, tdb } from "@/lib/tenant-db";
 import { allProducts } from "@/lib/products";
 import { OWNER_TENANT_ID } from "@/lib/tenant";
@@ -118,7 +119,8 @@ async function loadCatalogRows(tenantId: string): Promise<{ name: string; catego
 const rupees = (v: unknown) => { const n = parseFloat(String(v ?? "").replace(/[^\d.]/g, "")); return Number.isFinite(n) ? n : null; };
 
 /** Every product duration the reseller can buy, with THEIR price, a Product ID and stock. */
-export async function listItems(tenantId: string, username: string, opts: { fresh?: boolean } = {}): Promise<ApiItem[]> {
+export async function listItems(tenantId: string, username: string, opts: { fresh?: boolean; channel?: "resellers" | "vipweb" | "api" } = {}): Promise<ApiItem[]> {
+  const vis = await loadVisibility(tenantId);
   const [vipRole, siteM] = await Promise.all([loadVipRole(tenantId), loadSiteMode(tenantId)]);
   const isVip = isVipUser(vipRole, username) || siteVip(siteM, username, "reseller");
   const [cat, prices, vip] = await Promise.all([
@@ -137,7 +139,7 @@ export async function listItems(tenantId: string, username: string, opts: { fres
   for (const r of ((vip.data as any[]) ?? [])) if (Number.isFinite(Number(r.reseller_price))) vipMap.set(pidKey(String(r.product_name ?? ""), String(r.duration ?? "")), Number(r.reseller_price));
 
   const raw: { p: any; t: any; duration: string }[] = [];
-  for (const p of cat) for (const t of p.tiers) { const duration = String(t?.duration ?? "").trim(); if (duration && rupees(t?.priceINR) != null) raw.push({ p, t, duration }); }
+  for (const p of cat) { if (hiddenIn(vis, p.name, opts.channel ?? "api")) continue; for (const t of p.tiers) { const duration = String(t?.duration ?? "").trim(); if (duration && rupees(t?.priceINR) != null) raw.push({ p, t, duration }); } }
   const pids = await assignPids(tenantId, [...raw.map((x) => pidKey(x.p.name, x.duration)), ...Array.from(new Set(raw.map((x) => `group::${x.p.name.trim()}`)))]);
 
   const items: ApiItem[] = [];

@@ -3,6 +3,7 @@
 import StockList from "@/components/admin/StockList";
 import ApiProductIds from "@/components/admin/ApiProductIds";
 import SimpleNav from "@/components/admin/SimpleNav";
+import ProductVisibility from "@/components/admin/ProductVisibility";
 import VipPortalAdmin from "@/components/admin/VipPortalAdmin";
 import { categoryLabel } from "@/lib/categories";
 import { ChangePasswordButton } from "@/components/change-password";
@@ -285,6 +286,7 @@ export default function AdminPage() {
   const [purchaseTotal, setPurchaseTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<Tab>("overview");
+  const [prodSub, setProdSub] = useState<"manage" | "where" | "ids">("manage");
   const [vipSub, setVipSub] = useState<"sellers" | "private">("sellers");
   const [simpleNav, setSimpleNav] = useState(false);
   const [simpleOpen, setSimpleOpen] = useState(false);
@@ -1456,7 +1458,16 @@ export default function AdminPage() {
         )}
 
         {/* PRODUCTS (catalog manager — reads/writes products_catalog only) */}
-        {activeTab === "products" && (<><ProductManager isOwner={isOwnerAdmin} /><div className="mt-4"><ApiProductIds /></div></>)}
+        {activeTab === "products" && (<>
+          <div className="mb-4 flex gap-1.5 overflow-x-auto">
+            {([["manage", "Products"], ["where", "Where it is sold"], ["ids", "API product IDs"]] as const).map(([id, label]) => (
+              <button key={id} onClick={() => setProdSub(id)} className={`shrink-0 rounded-xl border px-4 py-2 text-xs font-semibold cursor-pointer ${prodSub === id ? "border-violet-500 bg-violet-600 text-white" : "border-slate-800 bg-slate-900 text-slate-400"}`}>{label}</button>
+            ))}
+          </div>
+          {prodSub === "manage" && <ProductManager isOwner={isOwnerAdmin} />}
+          {prodSub === "where" && <ProductVisibility isOwner={isOwnerAdmin} />}
+          {prodSub === "ids" && <ApiProductIds />}
+        </>)}
 
         {/* VIP PRICES (per-reseller custom prices — reseller_price_overrides) */}
         {activeTab === "vip" && (<>

@@ -4,6 +4,7 @@
  * Everything runs through the same trusted price, wallet and delivery code as the website. Server only.
  * Stored in app_settings per store: shop_bot (config), shopbot_chat:<chat> (signed-in account), shopbot_state:<chat> (one-step memory).
  */
+import { loadVisibility } from "@/lib/product-visibility";
 import { createHash, randomBytes } from "crypto";
 import { tdb, readSetting, writeSetting } from "@/lib/tenant-db";
 import { OWNER_TENANT_ID, canTransact, storeSiteUrl, SUSPENDED_MESSAGE, type Tenant } from "@/lib/tenant";
@@ -267,7 +268,8 @@ async function loadShop(tenantId: string, includeHidden = false): Promise<ShopDa
 }
 async function loadShopFresh(tenantId: string, includeHidden = false): Promise<ShopData> {
   const prefs = await loadProductPrefs(tenantId);
-  const hiddenSet = new Set(prefs.hidden);
+  const botVis = await loadVisibility(tenantId);
+  const hiddenSet = new Set([...prefs.hidden, ...Object.keys(botVis).filter((n) => botVis[n].bot === true)]);
   const [cat, ov] = await Promise.all([
     tdb(tenantId).from("products_catalog").select("name, data").order("id", { ascending: true }),
     tdb(tenantId).from("product_prices").select("product_name, duration, price_inr, reseller_price"),

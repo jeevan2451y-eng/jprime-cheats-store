@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser, rateLimit, normalizeRole } from "@/lib/auth";
+import { isPortalHost } from "@/lib/vip-portal";
 import { generateKey, getKeyInfo, listItems, revokeKey, walletBalance } from "@/lib/reseller-api";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,7 @@ export async function GET(request: NextRequest) {
   if (normalizeRole(auth.user.role) !== "reseller") return out({ success: false, error: "Only resellers can use the API." }, 403);
   const { username } = auth.user; const tenantId = auth.tenant.id;
   if (!rateLimit(`rapi-panel:${tenantId}:${username}`, 40, 60_000)) return out({ success: false, error: "Too many requests." }, 429);
-  const [key, items, balance] = await Promise.all([getKeyInfo(tenantId, username), listItems(tenantId, username), walletBalance(tenantId, username)]);
+  const [key, items, balance] = await Promise.all([getKeyInfo(tenantId, username), listItems(tenantId, username, { channel: isPortalHost(request.headers.get("host")) ? "vipweb" : "resellers" }), walletBalance(tenantId, username)]);
   return out({ success: true, key, items, balance });
 }
 
