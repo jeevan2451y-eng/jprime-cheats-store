@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Copy, Crown, History, Home, Loader2, LogOut, Menu, Plug, RefreshCw, Receipt, Wallet, X, Zap, BarChart3, Lock, Trophy, Users, Store, Megaphone, ShieldCheck } from "lucide-react";
+import { Check, Copy, Crown, History, Home, Loader2, LogOut, Menu, Plug, RefreshCw, Receipt, Wallet, X, Zap, BarChart3, Lock, Trophy, Users, Store, Megaphone, ShieldCheck, Bell, Settings, Send, Package, QrCode } from "lucide-react";
 import LaunchPage from "@/app/launch/page";
 import { WalletModal } from "@/components/wallet-modal";
 import { ResellerApiPanel } from "@/components/reseller-api-panel";
@@ -83,7 +83,9 @@ export default function VipPortal() {
   const [items, setItems] = useState<Item[]>([]);
   const [walletOpen, setWalletOpen] = useState(false);
   const [preset, setPreset] = useState("");
+  const [payAmt, setPayAmt] = useState("");
   const [, setFx] = useState(0);
+  const [shield, setShield] = useState(false);
   const [cfg, setCfg] = useState<{ notice: string; pause: boolean; allowSubs: boolean }>({ notice: "", pause: false, allowSubs: true });
 
   const loadMe = useCallback(async () => {
@@ -105,6 +107,21 @@ export default function VipPortal() {
 
   async function logout() { try { await fetch("/api/auth/logout", { method: "POST" }); localStorage.removeItem("user"); } catch {} window.location.href = "/"; }
 
+  useEffect(() => {
+    if (!me) return;
+    const stop = (e: Event) => e.preventDefault();
+    const key = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase(); const c = e.ctrlKey || e.metaKey;
+      if (k === "printscreen") { try { navigator.clipboard.writeText(""); } catch {} setShield(true); setTimeout(() => setShield(false), 2500); e.preventDefault(); }
+      if (k === "f12" || (c && ["p", "s", "u"].includes(k)) || (c && e.shiftKey && ["i", "j", "c", "s"].includes(k)) || (e.metaKey && e.shiftKey && ["3", "4", "5"].includes(k))) e.preventDefault();
+    };
+    const hide = () => setShield(true); const show = () => setShield(false);
+    const vis = () => (document.hidden ? hide() : show());
+    document.addEventListener("contextmenu", stop); document.addEventListener("dragstart", stop);
+    window.addEventListener("keydown", key, true); window.addEventListener("keyup", key, true); window.addEventListener("blur", hide); window.addEventListener("focus", show); document.addEventListener("visibilitychange", vis);
+    return () => { document.removeEventListener("contextmenu", stop); document.removeEventListener("dragstart", stop); window.removeEventListener("keydown", key, true); window.removeEventListener("keyup", key, true); window.removeEventListener("blur", hide); window.removeEventListener("focus", show); document.removeEventListener("visibilitychange", vis); };
+  }, [me]);
+
   if (me === undefined) return <div className="min-h-screen bg-[#05060d] flex items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-violet-400" /></div>;
   if (!me) return <Login onDone={loadMe} />;
   if (String(me.role).toLowerCase() === "user") return <Login onDone={loadMe} note="This private portal is only for VIP sellers." />;
@@ -113,19 +130,24 @@ export default function VipPortal() {
   const since = (days: number) => Date.now() - days * 86400000;
   const cnt = (from: number) => purchases.filter((x) => +new Date(x.created_at) >= from).length;
   const spent = purchases.reduce((a, x) => a + (Number(x.price ?? x.amount) || 0), 0);
+  const monthSpend = purchases.filter((x) => +new Date(x.created_at) >= since(30)).reduce((a, x) => a + (Number(x.price ?? x.amount) || 0), 0);
   const crown = String(me.role).toLowerCase() === "reseller" ? (me.vip ? "VIP SELLER" : "PRIVATE SELLER") : "ADMIN";
 
   return (
-    <div className="min-h-screen bg-[#05060d] text-slate-100">
-      <header className="sticky top-0 z-30 border-b border-violet-500/20 bg-gradient-to-r from-[#1a0b3d] to-[#0b0d1c]">
-        <div className="mx-auto max-w-5xl flex items-center gap-3 px-4 py-2.5">
-          <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center"><Crown className="h-5 w-5 text-white" /></div>
-          <span className="text-sm font-extrabold">VIP Seller</span>
-          <button type="button" onClick={() => setTab("add")} className="ml-auto rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-300 cursor-pointer">{inr(balance)}</button>
-          <button type="button" onClick={() => setMenu(true)} aria-label="Menu" className="h-9 w-9 flex items-center justify-center rounded-xl border border-white/10 bg-white/5 cursor-pointer"><Menu className="h-4 w-4" /></button>
+    <div className={`min-h-screen select-none bg-[#09090e] bg-[radial-gradient(ellipse_at_top,rgba(124,58,237,0.12),transparent_60%)] text-slate-100 transition ${shield ? "blur-2xl" : ""}`}>
+      <style>{`@media print{body{display:none!important}} input,textarea{user-select:text;-webkit-user-select:text} img{-webkit-user-drag:none}`}</style>
+      <div aria-hidden className="pointer-events-none fixed inset-0 z-[80] overflow-hidden"><div className="absolute -inset-20 flex -rotate-[18deg] flex-wrap content-start gap-x-14 gap-y-12 opacity-[0.09]">{Array.from({ length: 140 }).map((_, i) => <span key={i} className="whitespace-nowrap text-base font-black tracking-[0.25em] text-white">{me.username.toUpperCase()}</span>)}</div></div>
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#09090e]/90 backdrop-blur">
+        <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-2.5">
+          <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 flex items-center justify-center"><Crown className="h-5 w-5 text-white" /></div>
+          <span className="text-sm font-bold">VIP Seller Panel</span>
+          <button type="button" onClick={() => setTab("add")} className="ml-auto flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-400 cursor-pointer"><Wallet className="h-3.5 w-3.5" />{inr(balance)}</button>
+          <button type="button" onClick={() => setTab("home")} aria-label="Notices" className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-[#111118] cursor-pointer"><Bell className="h-4 w-4" /></button>
+          <button type="button" onClick={() => setTab("account")} aria-label="Settings" className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-[#111118] cursor-pointer"><Settings className="h-4 w-4" /></button>
+          <button type="button" onClick={() => setMenu(true)} aria-label="Menu" className="h-9 w-9 flex items-center justify-center rounded-lg border border-white/10 bg-[#111118] cursor-pointer"><Menu className="h-4 w-4" /></button>
         </div>
-        <nav className="mx-auto max-w-5xl flex gap-1.5 overflow-x-auto px-4 pb-2.5 no-scrollbar">
-          {TABS.map((t) => { const I = t.icon; return <button key={t.id} type="button" onClick={() => setTab(t.id)} className={`shrink-0 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold cursor-pointer ${tab === t.id ? "bg-gradient-to-r from-violet-600 to-indigo-500 text-white" : "text-slate-300 hover:bg-white/5"}`}><I className="h-3.5 w-3.5" />{t.label}</button>; })}
+        <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4 pb-2.5 no-scrollbar md:justify-center">
+          {TABS.map((t) => { const I = t.icon; return <button key={t.id} type="button" onClick={() => setTab(t.id)} className={`shrink-0 flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${tab === t.id ? "bg-[#7c3aed] text-white" : "text-slate-400 hover:text-white"}`}><I className="h-3.5 w-3.5" />{t.label}</button>; })}
         </nav>
       </header>
 
@@ -144,22 +166,45 @@ export default function VipPortal() {
         </div>
       )}
 
-      <main className="mx-auto max-w-3xl px-4 py-5 space-y-4">
+      <main className="mx-auto max-w-5xl px-4 py-5 space-y-4">
         {cfg.notice && <div className="flex items-start gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100"><Megaphone className="h-4 w-4 shrink-0 mt-0.5" /><span>{cfg.notice}</span></div>}
         {tab === "home" && (<>
-          <Card className="space-y-3">
+          <Card className="space-y-4 !bg-[#111118]">
             <div className="flex items-center gap-3">
-              <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center"><Crown className="h-5 w-5" /></div>
-              <div className="min-w-0"><div className="text-[10px] tracking-widest text-slate-400">WELCOME</div><div className="truncate text-xl font-extrabold">{me.username}</div></div>
-              <span className="ml-auto rounded-md border border-violet-400/40 bg-violet-500/10 px-2 py-1 text-[10px] font-bold text-violet-200">{crown}</span>
+              <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 flex items-center justify-center"><Crown className="h-5 w-5" /></div>
+              <div className="min-w-0"><div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Welcome</div><div className="flex items-center gap-2"><span className="truncate text-xl font-bold text-slate-50">{me.username}</span><span className="rounded-md border border-white/10 bg-[#0c0c12] px-2 py-0.5 text-[9px] font-bold tracking-wider text-violet-300">{crown}</span></div></div>
+              <ShieldCheck className="ml-auto h-5 w-5 text-emerald-400/70" />
             </div>
-            <div className="flex items-center justify-between rounded-xl border border-white/10 bg-black/30 px-3 py-3"><span className="text-xs text-slate-400">AVAILABLE BALANCE</span><span className="text-2xl font-extrabold text-emerald-400">{inr(balance)}</span></div>
-            <div className="flex gap-2"><button onClick={() => setTab("buy")} className="flex-1 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 py-2.5 text-sm font-bold cursor-pointer">Buy Keys</button><button onClick={() => setWalletOpen(true)} className="flex-1 rounded-xl border border-white/15 bg-white/5 py-2.5 text-sm font-bold cursor-pointer">Add Balance</button></div>
+            <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#0c0c12] px-4 py-3.5">
+              <div className="flex items-center gap-3"><div className="h-9 w-9 rounded-lg bg-emerald-500/10 flex items-center justify-center"><Wallet className="h-4 w-4 text-emerald-400" /></div><span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Available balance</span></div>
+              <span className="text-2xl font-bold text-emerald-400">{inr(balance)}</span>
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              <button onClick={() => setTab("buy")} className="flex items-center gap-1.5 rounded-lg bg-[#7c3aed] px-4 py-2 text-sm font-medium hover:bg-[#6d28d9] cursor-pointer"><Zap className="h-4 w-4" />Buy Keys</button>
+              <button onClick={() => setTab("web")} className="rounded-lg border border-white/10 bg-[#16161f] px-4 py-2 text-sm text-slate-200 cursor-pointer">My Bot</button>
+              <button onClick={() => setTab("add")} className="rounded-lg border border-white/10 bg-[#16161f] px-4 py-2 text-sm text-slate-200 cursor-pointer">Add Balance</button>
+            </div>
           </Card>
-          <div className="grid grid-cols-2 gap-3">
-            {[["TODAY", cnt(+dayStart)], ["THIS WEEK", cnt(since(7))], ["THIS MONTH", cnt(since(30))], ["ALL TIME", purchases.length]].map(([l, v]) => <Card key={String(l)}><div className="text-[10px] tracking-widest text-slate-400">{l}</div><div className="text-2xl font-extrabold">{v}</div><div className="text-[11px] text-slate-500">keys bought</div></Card>)}
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+            {([["TODAY", cnt(+dayStart), "emerald", Check], ["THIS WEEK", cnt(since(7)), "violet", BarChart3], ["THIS MONTH", cnt(since(30)), "amber", Receipt], ["ALL TIME", purchases.length, "indigo", History]] as [string, number, string, any][]).map(([l, v, c, I]) => {
+              const t: Record<string, string> = { emerald: "bg-emerald-500/15 text-emerald-400", violet: "bg-violet-500/15 text-violet-400", amber: "bg-amber-500/15 text-amber-400", indigo: "bg-indigo-500/15 text-indigo-400" };
+              const bar: Record<string, string> = { emerald: "bg-emerald-500", violet: "bg-violet-500", amber: "bg-amber-500", indigo: "bg-indigo-500" };
+              return <div key={l} className="rounded-2xl border border-white/10 bg-[#111118] p-4"><div className="flex items-center gap-2"><span className={`flex h-7 w-7 items-center justify-center rounded-lg ${t[c]}`}><I className="h-3.5 w-3.5" /></span><span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{l}</span></div><div className="mt-3 text-2xl font-bold text-slate-50">{v}</div><div className="text-[11px] text-slate-500">keys bought</div><div className={`mt-3 h-0.5 w-full rounded-full ${bar[c]}`} /></div>;
+            })}
           </div>
-          <Card><div className="mb-2 text-xs font-bold tracking-widest text-slate-300">RECENT KEYS</div>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <Card className="space-y-3 !bg-[#111118]">
+              <div className="flex items-center gap-3"><div className="h-10 w-10 rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 flex items-center justify-center"><Send className="h-4 w-4" /></div><div className="font-bold">Telegram Sale Bot</div><span className="ml-auto rounded-md border border-white/10 bg-[#0c0c12] px-2 py-1 text-[9px] font-bold tracking-wider text-slate-400">MY STORE &amp; BOT</span></div>
+              <p className="text-xs text-slate-400">Launch your own website and Telegram bot, then manage prices, products and payments like a co-admin.</p>
+              <button onClick={() => setTab("web")} className="w-full rounded-lg bg-[#7c3aed] py-2.5 text-sm font-semibold hover:bg-[#6d28d9] cursor-pointer">Open My Web / Bot</button>
+            </Card>
+            <div className="space-y-4">
+              <Card className="!bg-[#111118]"><div className="flex items-center gap-4"><div className="flex-1"><div className="flex items-center gap-2"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15"><Wallet className="h-3.5 w-3.5 text-emerald-400" /></span><span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Monthly spend</span></div><div className="mt-2 text-2xl font-bold text-emerald-400">{inr(monthSpend)}</div><div className="text-[11px] text-slate-500">last 30 days</div></div>
+                <svg width="64" height="64" viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" fill="none" stroke="rgba(255,255,255,.08)" strokeWidth="4" /><circle cx="22" cy="22" r="18" fill="none" stroke="#10b981" strokeWidth="4" strokeLinecap="round" strokeDasharray={`${Math.min(1, cnt(since(30)) / 100) * 113} 113`} transform="rotate(-90 22 22)" /></svg></div></Card>
+              <Card className="!bg-[#111118]"><div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-500/15"><Package className="h-4 w-4 text-violet-400" /></span><span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Active products</span><span className="ml-auto text-2xl font-bold">{new Set(items.filter((x) => x.status === "ONLINE").map((x) => x.product)).size}</span></div></Card>
+            </div>
+          </div>
+          <Card className="!bg-[#111118]"><div className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-300">Recent keys</div>
             {purchases.slice(0, 5).map((x, i) => <div key={i} className="flex items-center gap-2 border-t border-white/5 py-2 first:border-0"><div className="min-w-0 flex-1"><div className="truncate font-mono text-xs">{x.key_code}</div><div className="text-[11px] text-slate-500">{x.product_name} · {x.duration}</div></div><CopyBtn text={String(x.key_code)} /></div>)}
             {!purchases.length && <p className="text-xs text-slate-500">No keys yet.</p>}
           </Card>
@@ -184,7 +229,7 @@ export default function VipPortal() {
             {!txs.length && <p className="text-xs text-slate-500">No transactions yet.</p>}
           </Card>)}
 
-        {tab === "add" && <Deposit name={me.username} txs={txs} onPay={(v) => { setPreset(v); setWalletOpen(true); }} />}
+        {tab === "add" && <Deposit name={me.username} txs={txs} onPay={(v) => setPayAmt(v)} />}
         {tab === "reset" && <div className="rounded-2xl overflow-hidden"><KeyResetPage /></div>}
         {tab === "api" && <ResellerApiPanel />}
         {tab === "account" && (
@@ -194,6 +239,7 @@ export default function VipPortal() {
             <button onClick={logout} className="flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-sm font-bold text-rose-300 cursor-pointer"><LogOut className="h-4 w-4" />Logout</button>
           </Card>)}
       </main>
+      {payAmt && <VipPay amount={payAmt} username={me.username} onClose={() => { setPayAmt(""); loadData(); }} />}
       <WalletModal presetAmount={preset} open={walletOpen} onOpenChange={(o) => { setWalletOpen(o); if (!o) setPreset(""); }} balance={balance} onBalanceUpdate={(b) => { setBalance(b); loadData(); }} />
     </div>
   );
@@ -208,6 +254,15 @@ function History2({ rows }: { rows: any[] }) {
       {list.map((x, i) => <div key={i} className="flex items-center gap-2 border-t border-white/5 pt-2.5"><div className="min-w-0 flex-1"><div className="truncate font-mono text-xs">{x.key_code}</div><div className="text-[11px] text-slate-500">{x.product_name} · {x.duration} · {when(x.created_at)}</div></div><CopyBtn text={String(x.key_code)} /></div>)}
     </Card>
   );
+}
+
+function Pick({ value, options, onPick, placeholder }: { value: string; options: { v: string; l: string }[]; onPick: (v: string) => void; placeholder: string }) {
+  const [open, setOpen] = useState(false);
+  const cur = options.find((o) => o.v === value);
+  return <div className="relative z-10">
+    <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-[#0a0c16] px-3 py-3 text-left text-sm font-semibold cursor-pointer"><span className="truncate">{cur?.l || placeholder}</span><span className="text-slate-400">{open ? "▲" : "▼"}</span></button>
+    {open && <div className="mt-1 max-h-64 overflow-y-auto rounded-xl border border-violet-500/30 bg-[#0a0c16]">{options.map((o) => <button type="button" key={o.v} onClick={() => { onPick(o.v); setOpen(false); }} className={`block w-full px-3 py-2.5 text-left text-sm cursor-pointer ${o.v === value ? "bg-violet-600/30" : "hover:bg-white/5"}`}>{o.l}</button>)}{!options.length && <div className="px-3 py-2.5 text-xs text-slate-500">Nothing found</div>}</div>}
+  </div>;
 }
 
 function BuyKeys({ items, balance, onBought, paused, name }: { items: Item[]; balance: number; onBought: () => void; paused: boolean; name: string }) {
@@ -237,10 +292,8 @@ function BuyKeys({ items, balance, onBought, paused, name }: { items: Item[]; ba
       <Title icon={Zap} right={<span className="rounded-full border border-violet-400/30 bg-violet-500/15 px-2 py-0.5 text-[10px] text-violet-200">Instant Key Delivery</span>}>Key Generator</Title>
       {paused && <p className="relative z-10 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Buying is paused for a short time. Please try again later.</p>}
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products..." className="relative z-10 w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-sm" />
-      <select value={product} onChange={(e) => setProduct(e.target.value)} className="relative z-10 w-full rounded-xl border border-white/10 bg-[#0a0c16] px-3 py-3 text-sm">
-        <option value="">Choose product...</option>{names.map((n) => <option key={n} value={n}>{n}</option>)}
-      </select>
-      {product && <select value={cur?.duration || ""} onChange={(e) => setDur(e.target.value)} className="relative z-10 w-full rounded-xl border border-white/10 bg-[#0a0c16] px-3 py-3 text-sm">{durs.map((d) => <option key={d.duration} value={d.duration}>{d.duration} — {inr(d.price)}</option>)}</select>}
+      <Pick value={product} placeholder="Choose product..." options={names.map((n) => ({ v: n, l: n }))} onPick={(v) => setProduct(v)} />
+      {product && <Pick value={cur?.duration || ""} placeholder="Choose duration..." options={durs.map((d) => ({ v: d.duration, l: `${d.duration} — ${inr(d.price)}` }))} onPick={(v) => setDur(v)} />}
       <div className="relative z-10 grid grid-cols-4 gap-2">{[1, 3, 5, 10].map((n) => <button key={n} onClick={() => setQty(n)} className={`rounded-xl border py-2 text-xs font-bold cursor-pointer ${qty === n ? "border-violet-400 bg-violet-600/30" : "border-white/10 bg-white/5"}`}>×{n}</button>)}</div>
       {cur && <div className="relative z-10 flex items-center justify-between rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-xs"><span className={ready ? "text-emerald-300" : "text-amber-300"}>{ready ? (cur.stock != null ? `${cur.stock} in stock` : "Available") : cur.status !== "ONLINE" ? "Maintenance" : "Out of stock"}</span><span>Total <b className="text-emerald-400 text-base">{inr(total)}</b></span></div>}
       <button onClick={buy} disabled={!ready || busy || total > balance} className="relative z-10 w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 py-3 text-sm font-extrabold disabled:opacity-40 cursor-pointer">{busy ? "Generating..." : total > balance && cur ? "Not enough balance" : "GENERATE KEYS"}</button>
@@ -262,14 +315,11 @@ function Deposit({ name, txs, onPay }: { name: string; txs: any[]; onPay: (inr: 
       <Card className="space-y-3">
         <Mark name={name} />
         <div className="relative z-10 rounded-lg border border-dashed border-violet-500/40 bg-violet-500/10 px-3 py-1.5 text-center text-[11px] text-violet-200">Private offer for <b>{name}</b> · do not share</div>
-        <div className="relative z-10 text-[11px] font-bold tracking-widest text-slate-400">SELECT AMOUNT</div>
+        <div className="relative z-10 text-[11px] font-bold tracking-widest text-slate-400">SELECT AMOUNT (TAP TO PAY)</div>
         <div className="relative z-10 grid grid-cols-2 gap-2.5">
-          {tiles.map((t) => <button key={t.pay} onClick={() => setSel(t)} className={`rounded-xl border p-2.5 text-left cursor-pointer ${sel.pay === t.pay ? "border-violet-400 bg-violet-600/20" : "border-white/10 bg-black/30"}`}><div className="flex justify-between text-[9px] text-slate-500"><span>PAY</span><span>GET</span></div><div className="flex justify-between text-sm font-extrabold"><span>₹{t.pay}</span><span className="text-emerald-400">{FX.on ? `$${t.get}` : `₹${t.get}`}</span></div></button>)}
+          {tiles.map((t) => <button key={t.pay} onClick={() => { setSel(t); onPay(String(t.pay)); }} className={`rounded-xl border p-2.5 text-left cursor-pointer ${sel.pay === t.pay ? "border-violet-400 bg-violet-600/20" : "border-white/10 bg-black/30"}`}><div className="flex justify-between text-[9px] text-slate-500"><span>PAY</span><span>GET</span></div><div className="flex justify-between text-sm font-extrabold"><span>₹{t.pay}</span><span className="text-emerald-400">{FX.on ? `$${t.get}` : `₹${t.get}`}</span></div></button>)}
         </div>
-        <div className="relative z-10 text-[11px] font-bold tracking-widest text-slate-400">PAYMENT METHOD</div>
-        <div className="relative z-10 rounded-xl border border-violet-400/50 bg-violet-600/10 p-3 text-sm"><b>UPI</b> <span className="text-[11px] text-slate-400">India · instant</span></div>
-        <div className="relative z-10 rounded-xl border border-white/10 bg-black/30 p-3 text-sm space-y-1.5"><div className="flex justify-between"><span className="text-slate-400">You Pay</span><b>₹{sel.pay}.00</b></div><div className="flex justify-between"><span className="text-slate-400">You Get</span><b className="text-emerald-400">{FX.on ? `$${sel.get}` : `₹${sel.get}`}</b></div></div>
-        <button onClick={() => onPay(String(sel.pay))} className="relative z-10 w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 py-3 text-sm font-extrabold cursor-pointer"><Lock className="inline h-4 w-4 mr-1.5 -mt-0.5" />PROCEED TO PAYMENT</button>
+        <p className="relative z-10 text-center text-[11px] text-slate-400">Tap an amount to pay with UPI. Your balance is credited automatically.</p>
       </Card>
       <Card><Title icon={History}>Recent Deposits</Title>
         {deps.map((t, i) => <div key={i} className="mb-2 rounded-xl border-l-2 border-emerald-500 border border-white/10 bg-black/30 p-3"><div className="flex items-center justify-between text-sm font-bold"><span>UPI</span><span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-300">Completed</span></div><div className="flex justify-between text-xs"><span className="text-slate-400">₹{Number(t.amount).toFixed(2)}</span><b className="text-emerald-400">+{inr(Number(t.amount))}</b></div><div className="text-[10px] text-slate-600">{when(t.created_at)}</div></div>)}
@@ -282,9 +332,19 @@ function Deposit({ name, txs, onPay }: { name: string; txs: any[]; onPay: (inr: 
 function Top() {
   const [rows, setRows] = useState<any[] | null>(null);
   useEffect(() => { fetch("/api/vip/top", { cache: "no-store" }).then((r) => r.json()).then((j) => setRows(j.top || [])).catch(() => setRows([])); }, []);
-  return <Card><Title icon={Trophy}>Top 10 VIP Sellers · 30 days</Title>
+  const tier = (i: number) => i === 0 ? { t: "DIAMOND", row: "border-amber-400/60 bg-amber-500/10", av: "bg-gradient-to-br from-amber-300 to-amber-600 text-black", chip: "border-sky-400/50 bg-sky-500/15 text-sky-300", bar: "from-amber-300 to-orange-500", lab: "Peak Leader", labc: "text-amber-300" }
+    : i < 3 ? { t: "PLATINUM", row: i === 1 ? "border-slate-300/50 bg-slate-300/10" : "border-orange-400/50 bg-orange-500/10", av: i === 1 ? "bg-gradient-to-br from-slate-200 to-slate-500 text-black" : "bg-gradient-to-br from-orange-300 to-orange-700 text-black", chip: "border-violet-400/50 bg-violet-500/15 text-violet-300", bar: i === 1 ? "from-slate-200 to-slate-400" : "from-orange-300 to-orange-500", lab: "Elite Pace", labc: i === 1 ? "text-slate-200" : "text-orange-300" }
+    : i < 6 ? { t: "GOLD", row: "border-white/10 bg-[#0c0c12]", av: "bg-slate-700 text-white", chip: "border-amber-400/50 bg-amber-500/10 text-amber-300", bar: "from-teal-300 to-cyan-500", lab: i < 5 ? "Elite Pace" : "Active", labc: "text-teal-300" }
+    : { t: "SILVER", row: "border-white/10 bg-[#0c0c12]", av: "bg-slate-700 text-white", chip: "border-slate-400/40 bg-slate-500/10 text-slate-300", bar: "from-teal-300 to-cyan-500", lab: "Active", labc: "text-slate-400" };
+  return <Card><Title icon={Trophy}>Top 10 VIP Sellers</Title>
     {rows === null && <Loader2 className="h-5 w-5 animate-spin text-violet-400" />}
-    {rows?.map((r, i) => <div key={i} className={`mb-2 flex items-center gap-3 rounded-xl border p-3 ${r.me ? "border-violet-400 bg-violet-600/20" : "border-white/10 bg-black/30"}`}><span className="w-7 text-center text-lg font-black text-amber-300">{i + 1}</span><span className="flex-1 text-sm font-bold">{r.name}{r.me ? " (you)" : ""}</span><b className="text-emerald-400">{r.keys} keys</b></div>)}
+    <div className="space-y-2">{rows?.map((r, i) => { const x = tier(i); return <div key={i} className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 ${x.row} ${r.me ? "ring-1 ring-violet-400" : ""}`}>
+      <span className={`w-8 text-xs font-black ${i === 0 ? "text-amber-300" : i === 1 ? "text-slate-200" : i === 2 ? "text-orange-300" : "text-slate-500"}`}>#{i + 1}</span>
+      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-black ${x.av}`}>{String(r.name)[0]}</span>
+      <span className="min-w-0 truncate text-sm font-bold">{r.name}{r.me ? " (you)" : ""}</span>
+      <span className={`rounded-md border px-2 py-0.5 text-[9px] font-black tracking-wider ${x.chip}`}>{x.t}</span>
+      <div className="ml-auto w-24 text-right"><div className={`text-[10px] font-bold ${x.labc}`}>{x.lab}</div><div className="mt-1 h-1 w-full rounded-full bg-white/10"><div className={`h-1 rounded-full bg-gradient-to-r ${x.bar}`} style={{ width: `${r.pct}%` }} /></div></div>
+    </div>; })}</div>
     {rows && !rows.length && <p className="text-xs text-slate-500">No data yet.</p>}
   </Card>;
 }
@@ -332,4 +392,57 @@ function Subs({ allowed, balance, onChanged }: { allowed: boolean; balance: numb
       <p className="text-[11px] text-slate-500">Current markup {s.markup}%. If your own prices change, tap Sync prices.</p>
     </Card>)}
   </div>;
+}
+
+function VipPay({ amount, username, onClose }: { amount: string; username: string; onClose: () => void }) {
+  const [step, setStep] = useState<"mobile" | "pay" | "done">("mobile");
+  const [mob, setMob] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const [pay, setPay] = useState<any>(null); const [left, setLeft] = useState(300); const [utr, setUtr] = useState(""); const [info, setInfo] = useState("");
+  async function create(m: string) {
+    setBusy(true); setErr("");
+    try {
+      const j = await (await fetch("/api/create-wallet-order", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, amount, mobile_number: m }) })).json();
+      if (!j.success) { setErr(j.error || j.message || "Could not start the payment."); setStep("mobile"); }
+      else { try { localStorage.setItem("jprime:vipMobile", m); } catch {} setPay(j.payment); setLeft(300); setStep("pay"); }
+    } catch { setErr("Network error."); }
+    setBusy(false);
+  }
+  useEffect(() => { let m = ""; try { m = localStorage.getItem("jprime:vipMobile") || ""; } catch {} if (/^\d{10}$/.test(m)) { setMob(m); create(m); } }, []); // eslint-disable-line
+  const verify = useCallback(async (auto: boolean) => {
+    if (!pay) return;
+    const needs = pay.needs_utr !== false;
+    if (needs && !auto && utr.trim().length < 10) { setInfo("Enter the 10+ digit UTR number from your payment app."); return; }
+    if (needs && auto) return;
+    try {
+      const j = await (await fetch("/api/verify-wallet-payment", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(needs ? { gateway_order_id: pay.order_id, utr: utr.trim() } : { gateway_order_id: pay.order_id }) })).json();
+      if (j.success === true && j.status === "success") setStep("done"); else if (!auto) setInfo(j.message || "Not received yet. Wait a moment and try again.");
+    } catch { if (!auto) setInfo("Network error."); }
+  }, [pay, utr]);
+  useEffect(() => { if (step !== "pay") return; const t = setInterval(() => setLeft((x) => Math.max(0, x - 1)), 1000); const v = setInterval(() => verify(true), 5000); return () => { clearInterval(t); clearInterval(v); }; }, [step, verify]);
+  const mm = String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
+  const deep = pay ? `upi://pay?pa=${encodeURIComponent(pay.upi_id)}&am=${encodeURIComponent(String(pay.amount))}&cu=INR&tn=Wallet` : "";
+  return (
+    <div className="fixed inset-0 z-[60] overflow-y-auto bg-[#07070c]/95 backdrop-blur px-4 py-6">
+      <div className="mx-auto max-w-sm">
+        <button onClick={onClose} aria-label="Close" className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-[#111118] cursor-pointer"><X className="h-4 w-4" /></button>
+        {step === "mobile" && <Card className="space-y-3 !bg-[#111118]"><Title icon={QrCode}>Pay ₹{amount}</Title><p className="text-xs text-slate-400">Enter your 10-digit mobile number once. It is saved on this device.</p>
+          <input value={mob} onChange={(e) => setMob(e.target.value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" placeholder="10-digit mobile number" className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-3 text-sm" />
+          {err && <p className="text-xs text-rose-300">{err}</p>}
+          <button disabled={busy || mob.length !== 10} onClick={() => create(mob)} className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 py-3 text-sm font-extrabold disabled:opacity-40 cursor-pointer">{busy ? "Please wait..." : "SHOW QR"}</button></Card>}
+        {step === "pay" && pay && <div className="overflow-hidden rounded-3xl border border-emerald-500/20 bg-gradient-to-b from-[#0b1a17] to-[#0b0d18]">
+          <div className="flex items-center justify-between px-5 pt-5"><div><div className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Scan &amp; pay</div><div className="text-3xl font-black text-white">₹{pay.amount}</div></div>
+            <div className="text-right"><div className="text-[10px] uppercase tracking-widest text-slate-400">Expires in</div><div className={`font-mono text-xl font-bold ${left < 60 ? "text-rose-400" : "text-emerald-400"}`}>{mm}</div></div></div>
+          <div className="mx-5 mt-4 rounded-2xl bg-white p-3"><img src={pay.qr_url} alt="UPI QR" className="mx-auto h-56 w-56 object-contain" /></div>
+          <div className="space-y-2.5 p-5">
+            <div className="flex items-center justify-between rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-xs"><span className="truncate text-slate-300">{pay.upi_id}</span><button onClick={() => { try { navigator.clipboard.writeText(pay.upi_id); } catch {} }} className="ml-2 shrink-0 font-bold text-emerald-400 cursor-pointer">Copy</button></div>
+            <a href={deep} className="block rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 py-3 text-center text-sm font-extrabold md:hidden">OPEN UPI APP</a>
+            {pay.needs_utr !== false && <><input value={utr} onChange={(e) => setUtr(e.target.value.replace(/\D/g, ""))} placeholder="UTR number (after paying)" className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-3 text-sm" /><button onClick={() => verify(false)} className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 py-3 text-sm font-extrabold cursor-pointer">I HAVE PAID, VERIFY</button></>}
+            {pay.needs_utr === false && <p className="text-center text-xs text-emerald-300"><Loader2 className="mr-1 inline h-3.5 w-3.5 animate-spin" />Waiting for your payment. It is detected automatically.</p>}
+            {info && <p className="text-center text-xs text-amber-300">{info}</p>}
+            {left === 0 && <p className="text-center text-xs text-rose-300">This QR expired. Close and start again. If you already paid, wait a minute: it is still checked.</p>}
+          </div></div>}
+        {step === "done" && <Card className="space-y-3 text-center !bg-[#111118]"><div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/15"><Check className="h-7 w-7 text-emerald-400" /></div><div className="text-lg font-extrabold">Payment received</div><p className="text-xs text-slate-400">Your wallet was credited.</p><button onClick={onClose} className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 py-3 text-sm font-extrabold cursor-pointer">DONE</button></Card>}
+      </div>
+    </div>
+  );
 }

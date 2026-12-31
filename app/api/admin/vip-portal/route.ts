@@ -39,7 +39,9 @@ export async function POST(request: NextRequest) {
 
   if (b?.action === "settings") {
     const c = await loadPortalCfg(t);
-    const n = { ...c, allResellers: b?.allResellers === true, allowSubs: b?.allowSubs !== false, pause: b?.pause === true, notice: String(b?.notice ?? "").slice(0, 300) };
+    const url = String(b?.logo ?? "").trim();
+    if (url && !/^https:\/\/[^\s]+$/.test(url)) return fail("Logo must be a https:// image link.");
+    const n = { ...c, usdReseller: b?.usdReseller === true, title: String(b?.title ?? "").trim().slice(0, 60) || "VIP Seller Panel", logo: url.slice(0, 400), allResellers: b?.allResellers === true, allowSubs: b?.allowSubs !== false, pause: b?.pause === true, notice: String(b?.notice ?? "").slice(0, 300) };
     await savePortalCfg(t, n);
     return NextResponse.json({ success: true, ...n }, { headers: NO_STORE });
   }

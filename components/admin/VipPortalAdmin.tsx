@@ -11,7 +11,7 @@ export default function VipPortalAdmin() {
   const [enforce, setEnforce] = useState(true);
   const [usdOn, setUsdOn] = useState(true);
   const [rate, setRate] = useState("85");
-  const [allRes, setAllRes] = useState(false); const [subsOn, setSubsOn] = useState(true); const [pause, setPause] = useState(false); const [notice, setNotice] = useState("");
+  const [allRes, setAllRes] = useState(false); const [subsOn, setSubsOn] = useState(true); const [pause, setPause] = useState(false); const [notice, setNotice] = useState(""); const [usdRes, setUsdRes] = useState(false); const [title, setTitle] = useState(""); const [logo, setLogo] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [q, setQ] = useState("");
@@ -22,7 +22,7 @@ export default function VipPortalAdmin() {
     try {
       const j = await (await fetch("/api/admin/vip-portal?items=1", { cache: "no-store" })).json();
       if (!j.success) { setMsg(j.error || "Failed."); return; }
-      setHost(j.host); setEnforce(j.enforce); setUsdOn(j.usdOn); setRate(String(j.rate)); setAllRes(j.allResellers === true); setSubsOn(j.allowSubs !== false); setPause(j.pause === true); setNotice(j.notice || ""); setRows(j.items || []); setDraft({});
+      setHost(j.host); setEnforce(j.enforce); setUsdOn(j.usdOn); setRate(String(j.rate)); setAllRes(j.allResellers === true); setSubsOn(j.allowSubs !== false); setPause(j.pause === true); setNotice(j.notice || ""); setUsdRes(j.usdReseller === true); setTitle(j.title || ""); setLogo(j.logo || ""); setRows(j.items || []); setDraft({});
     } catch { setMsg("Network error."); }
   }
   useEffect(() => { load(); }, []);
@@ -55,14 +55,17 @@ export default function VipPortalAdmin() {
       <div className={box}>
         <h3 className="text-sm font-bold text-white">Controls</h3>
         {([
+          ["Normal resellers see dollars ($) on the private website (OFF = rupees ₹)", usdRes, setUsdRes],
           ["Normal resellers must also use the private website (OFF = only VIP / private-price sellers)", allRes, setAllRes],
           ["VIP sellers can create sub-sellers (their price = own price + markup)", subsOn, setSubsOn],
           ["Pause buying on the private website (shows a message, main website is not affected)", pause, setPause],
         ] as [string, boolean, (v: boolean) => void][]).map(([t, v, set]) => (
           <label key={t} className="flex items-center justify-between gap-3 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 cursor-pointer"><span className="text-xs text-slate-200">{t}</span><input type="checkbox" checked={v} onChange={(e) => set(e.target.checked)} className="h-5 w-5 shrink-0" /></label>
         ))}
+        <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} placeholder="Browser tab title (e.g. VIP Seller Panel)" className={inp + " w-full"} />
+        <input value={logo} onChange={(e) => setLogo(e.target.value)} placeholder="Tab logo: https:// image link (square png, optional)" className={inp + " w-full"} />
         <input value={notice} onChange={(e) => setNotice(e.target.value)} maxLength={300} placeholder="Notice shown on top of the private website (optional)" className={inp + " w-full"} />
-        <button type="button" disabled={busy} onClick={() => run({ action: "settings", allResellers: allRes, allowSubs: subsOn, pause, notice }, () => setMsg("Controls saved."))} className="rounded bg-violet-600 px-4 py-2 text-xs font-bold text-white cursor-pointer disabled:opacity-40">Save controls</button>
+        <button type="button" disabled={busy} onClick={() => run({ action: "settings", usdReseller: usdRes, title, logo, allResellers: allRes, allowSubs: subsOn, pause, notice }, () => setMsg("Controls saved."))} className="rounded bg-violet-600 px-4 py-2 text-xs font-bold text-white cursor-pointer disabled:opacity-40">Save controls</button>
       </div>
 
       <div className={box}>
@@ -80,7 +83,7 @@ export default function VipPortalAdmin() {
         <h3 className="text-sm font-bold text-white">Dollar prices ($)</h3>
         <p className="text-xs text-slate-400">The private website can show everything in dollars. Wallet money stays in rupees: a seller who adds ₹{r * 10} sees ${(10).toFixed(2)}. Set how many rupees make 1 dollar, then (optional) set a dollar price per product below. It becomes the common VIP price (dollars × rate), so billing is always correct. Private prices given to one seller still win.</p>
         <label className="flex items-center justify-between gap-3 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 cursor-pointer">
-          <span className="text-xs text-slate-200">Show dollars ($) on the private website (OFF = rupees ₹)</span>
+          <span className="text-xs text-slate-200">VIP sellers see dollars ($) on the private website (OFF = rupees ₹)</span>
           <input type="checkbox" checked={usdOn} disabled={busy} onChange={(e) => { setUsdOn(e.target.checked); run({ action: "usd_cfg", on: e.target.checked, rate }); }} className="h-5 w-5 shrink-0" />
         </label>
         <div className="flex flex-wrap items-center gap-2">

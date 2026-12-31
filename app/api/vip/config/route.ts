@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
-import { loadPortalCfg } from "@/lib/vip-portal";
+import { isVipSeller, loadPortalCfg } from "@/lib/vip-portal";
 
 export const dynamic = "force-dynamic";
 
@@ -9,5 +9,8 @@ export async function GET(request: NextRequest) {
   const auth = await requireUser(request);
   if (!auth.ok) return auth.response;
   const c = await loadPortalCfg(auth.tenant.id);
+  const r = String(auth.user.role).toLowerCase();
+  const vip = r !== "reseller" || (await isVipSeller(auth.tenant.id, auth.user.username));
+  c.usdOn = vip ? c.usdOn : c.usdReseller;
   return NextResponse.json({ success: true, usdOn: c.usdOn, rate: c.rate, notice: c.notice, pause: c.pause, allowSubs: c.allowSubs }, { headers: { "Cache-Control": "private, no-store" } });
 }
