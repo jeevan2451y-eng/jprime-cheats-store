@@ -285,6 +285,7 @@ export default function AdminPage() {
   const [purchaseTotal, setPurchaseTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<Tab>("overview");
+  const [vipSub, setVipSub] = useState<"sellers" | "private">("sellers");
   const [simpleNav, setSimpleNav] = useState(false);
   const [simpleOpen, setSimpleOpen] = useState(false);
   useEffect(() => { try { setSimpleNav(localStorage.getItem("admin_simple_menu") === "1"); } catch {} }, []);
@@ -709,7 +710,7 @@ export default function AdminPage() {
   const resellerOptions = useMemo(
     () =>
       users
-        .filter((u) => u.role === "reseller")
+        .filter((u) => u.role === "reseller" && String(u.username || "").trim() !== "")
         .map((u) => ({ username: u.username, email: u.email })),
     [users]
   );
@@ -1458,7 +1459,14 @@ export default function AdminPage() {
         {activeTab === "products" && (<><ProductManager isOwner={isOwnerAdmin} /><div className="mt-4"><ApiProductIds /></div></>)}
 
         {/* VIP PRICES (per-reseller custom prices — reseller_price_overrides) */}
-        {activeTab === "vip" && (<><VipRoleManager resellers={resellerOptions} /><VipPriceManager resellers={resellerOptions} /></>)}
+        {activeTab === "vip" && (<>
+          <div className="mb-4 flex gap-1.5">
+            {([["sellers", "Sellers & VIP prices"], ["private", "Private prices (one seller)"]] as const).map(([id, label]) => (
+              <button key={id} onClick={() => setVipSub(id)} className={`rounded-xl border px-4 py-2 text-xs font-semibold cursor-pointer ${vipSub === id ? "border-violet-500 bg-violet-600 text-white" : "border-slate-800 bg-slate-900 text-slate-400"}`}>{label}</button>
+            ))}
+          </div>
+          {vipSub === "sellers" ? <VipRoleManager resellers={resellerOptions} /> : <VipPriceManager resellers={resellerOptions} />}
+        </>)}
 
         {/* PAYMENT GATEWAY (switch xyz / anuj, URLs and API keys) */}
         {activeTab === "gateway" && <GatewayManager />}

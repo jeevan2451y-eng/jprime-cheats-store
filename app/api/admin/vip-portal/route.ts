@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
   const cfg = await loadPortalCfg(auth.tenant.id);
   const out: any = { success: true, host: portalHost(), ...cfg };
   if (request.nextUrl.searchParams.get("items") === "1") {
-    out.members = await portalMembers(auth.tenant.id);
+    Object.assign(out, await portalMembers(auth.tenant.id));
   }
   return NextResponse.json(out, { headers: NO_STORE });
 }
@@ -43,6 +43,19 @@ export async function POST(request: NextRequest) {
     const n = { ...c, usdReseller: b?.usdReseller === true, title: String(b?.title ?? "").trim().slice(0, 60) || "VIP Seller Panel", logo: url.slice(0, 400), allResellers: b?.allResellers === true, allowSubs: b?.allowSubs !== false, pause: b?.pause === true, notice: String(b?.notice ?? "").slice(0, 300) };
     await savePortalCfg(t, n);
     return NextResponse.json({ success: true, ...n }, { headers: NO_STORE });
+  }
+
+  if (b?.action === "access") {
+    const u = String(b?.username ?? "").trim();
+    if (!u || u.length > 60) return fail("Enter a username.");
+    const c = await loadPortalCfg(t);
+    const rm = (l: string[]) => l.filter((x) => x !== u);
+    const mode = String(b?.mode);
+    const blocked = mode === "block" ? [...rm(c.blocked), u] : rm(c.blocked);
+    const allowed = mode === "allow" ? [...rm(c.allowed), u] : mode === "block" || mode === "clear" ? rm(c.allowed) : c.allowed;
+    if (mode === "allow") { const e = await tdb(t).from("users").select("role").eq("username", u).limit(1); if (!e.data?.length) return fail("This username does not exist."); }
+    await savePortalCfg(t, { ...c, blocked, allowed });
+    return NextResponse.json({ success: true }, { headers: NO_STORE });
   }
 
   if (b?.action === "usd_cfg") {
