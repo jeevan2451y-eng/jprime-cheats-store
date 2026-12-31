@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy, Crown, History, Home, Loader2, LogOut, Menu, Plug, RefreshCw, Receipt, Wallet, X, Zap, BarChart3, Lock, Trophy, Users, Store, Megaphone, ShieldCheck, Bell, Settings, Send, Package, QrCode } from "lucide-react";
 import LaunchPage from "@/app/launch/page";
 import { WalletModal } from "@/components/wallet-modal";
@@ -14,14 +14,14 @@ type Tab = "home" | "buy" | "add" | "stats" | "top" | "history" | "ledger" | "re
 
 const TABS: { id: Tab; label: string; icon: any }[] = [
   { id: "home", label: "Home", icon: Home },
-  { id: "buy", label: "Buy Keys", icon: Zap },
-  { id: "add", label: "Deposit", icon: Wallet },
-  { id: "subs", label: "Sub-sellers", icon: Users },
+  { id: "buy", label: "Generate", icon: Zap },
+  { id: "add", label: "Add Funds", icon: Wallet },
+  { id: "subs", label: "My Team", icon: Users },
   { id: "web", label: "My Web / Bot", icon: Store },
   { id: "stats", label: "Statistics", icon: BarChart3 },
-  { id: "top", label: "Top 10", icon: Trophy },
-  { id: "history", label: "Key History", icon: History },
-  { id: "ledger", label: "Transactions", icon: Receipt },
+  { id: "top", label: "Leaderboard", icon: Trophy },
+  { id: "history", label: "My Keys", icon: History },
+  { id: "ledger", label: "Ledger", icon: Receipt },
   { id: "reset", label: "Reset Keys", icon: RefreshCw },
   { id: "api", label: "API Access", icon: Plug },
   { id: "account", label: "Account", icon: Lock },
@@ -35,8 +35,8 @@ function CopyBtn({ text }: { text: string }) {
   return <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(text); setOk(true); setTimeout(() => setOk(false), 1300); } catch {} }} className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px] font-bold text-slate-100 cursor-pointer">{ok ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}{ok ? "Copied" : "Copy"}</button>;
 }
 const Card = ({ children, className = "" }: { children: any; className?: string }) => <div className={`relative rounded-2xl border border-white/10 bg-[#0b0d18] p-4 shadow-[0_0_30px_-18px_rgba(139,92,246,.6)] ${className}`}>{children}</div>;
-function Mark({ name }: { name: string }) {
-  return <div aria-hidden className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-2xl"><div className="absolute -inset-10 flex -rotate-12 flex-wrap content-start gap-x-10 gap-y-9 opacity-[0.07]">{Array.from({ length: 60 }).map((_, i) => <span key={i} className="whitespace-nowrap text-sm font-black tracking-widest text-white">{name.toUpperCase()}</span>)}</div></div>;
+function Mark({ name, top = false }: { name: string; top?: boolean }) {
+  return <div aria-hidden className={`pointer-events-none absolute inset-0 overflow-hidden rounded-2xl ${top ? "z-30" : "z-0"}`}><div className={`absolute -inset-10 flex -rotate-12 flex-wrap content-start gap-x-10 gap-y-9 ${top ? "opacity-[0.10]" : "opacity-[0.07]"}`}>{Array.from({ length: 60 }).map((_, i) => <span key={i} className="whitespace-nowrap text-sm font-black tracking-widest text-white">{name.toUpperCase()}</span>)}</div></div>;
 }
 const Title = ({ icon: I, children, right }: { icon: any; children: any; right?: any }) => <div className="relative z-10 flex items-center gap-2.5 pb-3 mb-3 border-b border-white/10"><div className="h-9 w-9 rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-violet-600/30"><I className="h-4 w-4 text-white" /></div><h2 className="text-sm font-extrabold tracking-wide text-white">{children}</h2><div className="ml-auto">{right}</div></div>;
 
@@ -66,7 +66,7 @@ function Login({ onDone, note }: { onDone: () => void; note?: string }) {
         <input value={u} onChange={(e) => setU(e.target.value)} autoComplete="username" placeholder="Username" className="w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-sm text-white outline-none focus:border-violet-500" />
         <input value={p} onChange={(e) => setP(e.target.value)} type="password" autoComplete="current-password" placeholder="Password" className="w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-sm text-white outline-none focus:border-violet-500" />
         {err && <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">{err}</p>}
-        <button disabled={busy || !u || !p} className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 py-3 text-sm font-extrabold tracking-wide text-white shadow-lg shadow-violet-600/30 disabled:opacity-50 cursor-pointer">{busy ? "SIGNING IN..." : "SIGN IN"}</button>
+        <button disabled={busy || !u || !p} className="w-full rounded-xl bg-gradient-to-r from-fuchsia-600 to-violet-600 py-3 text-sm font-extrabold tracking-wide text-white shadow-lg shadow-violet-600/30 disabled:opacity-50 cursor-pointer">{busy ? "SIGNING IN..." : "SIGN IN"}</button>
         <p className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500"><ShieldCheck className="h-3.5 w-3.5" />Accounts are created by the owner only</p>
       </form>
     </div>
@@ -86,6 +86,7 @@ export default function VipPortal() {
   const [payAmt, setPayAmt] = useState("");
   const [, setFx] = useState(0);
   const [shield, setShield] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
   const [cfg, setCfg] = useState<{ notice: string; pause: boolean; allowSubs: boolean }>({ notice: "", pause: false, allowSubs: true });
 
   const loadMe = useCallback(async () => {
@@ -107,6 +108,7 @@ export default function VipPortal() {
 
   async function logout() { try { await fetch("/api/auth/logout", { method: "POST" }); localStorage.removeItem("user"); } catch {} window.location.href = "/"; }
 
+  useEffect(() => { document.getElementById(`tab-${tab}`)?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" }); window.scrollTo({ top: 0 }); }, [tab]);
   useEffect(() => {
     if (!me) return;
     const stop = (e: Event) => e.preventDefault();
@@ -136,19 +138,17 @@ export default function VipPortal() {
   return (
     <div className={`min-h-screen select-none bg-[#09090e] bg-[radial-gradient(ellipse_at_top,rgba(124,58,237,0.12),transparent_60%)] text-slate-100 transition ${shield ? "blur-2xl" : ""}`}>
       <style>{`@media print{body{display:none!important}} input,textarea{user-select:text;-webkit-user-select:text} img{-webkit-user-drag:none}`}</style>
-      <div aria-hidden className="pointer-events-none fixed inset-0 z-[80] overflow-hidden"><div className="absolute -inset-20 flex -rotate-[18deg] flex-wrap content-start gap-x-14 gap-y-12 opacity-[0.09]">{Array.from({ length: 140 }).map((_, i) => <span key={i} className="whitespace-nowrap text-base font-black tracking-[0.25em] text-white">{me.username.toUpperCase()}</span>)}</div></div>
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#09090e]/90 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-2.5">
-          <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 flex items-center justify-center"><Crown className="h-5 w-5 text-white" /></div>
-          <span className="text-sm font-bold">VIP Seller Panel</span>
+          <button type="button" onClick={() => setTab("home")} className="flex items-center gap-3 cursor-pointer"><div className="h-9 w-9 rounded-xl bg-gradient-to-br from-fuchsia-600 to-violet-600 flex items-center justify-center"><Crown className="h-5 w-5 text-white" /></div><span className="text-sm font-bold">VIP Seller Panel</span></button>
           <button type="button" onClick={() => setTab("add")} className="ml-auto flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-400 cursor-pointer"><Wallet className="h-3.5 w-3.5" />{inr(balance)}</button>
           <button type="button" onClick={() => setTab("home")} aria-label="Notices" className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-[#111118] cursor-pointer"><Bell className="h-4 w-4" /></button>
           <button type="button" onClick={() => setTab("account")} aria-label="Settings" className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-[#111118] cursor-pointer"><Settings className="h-4 w-4" /></button>
           <button type="button" onClick={() => setMenu(true)} aria-label="Menu" className="h-9 w-9 flex items-center justify-center rounded-lg border border-white/10 bg-[#111118] cursor-pointer"><Menu className="h-4 w-4" /></button>
         </div>
-        <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4 pb-2.5 no-scrollbar md:justify-center">
-          {TABS.map((t) => { const I = t.icon; return <button key={t.id} type="button" onClick={() => setTab(t.id)} className={`shrink-0 flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${tab === t.id ? "bg-[#7c3aed] text-white" : "text-slate-400 hover:text-white"}`}><I className="h-3.5 w-3.5" />{t.label}</button>; })}
-        </nav>
+        <nav ref={navRef} className="mx-auto max-w-5xl overflow-x-auto px-4 pb-2.5 no-scrollbar"><div className="mx-auto flex w-max gap-1">
+          {TABS.map((t) => { const I = t.icon; return <button key={t.id} id={`tab-${t.id}`} type="button" onClick={() => setTab(t.id)} className={`shrink-0 flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${tab === t.id ? "bg-[#9333ea] text-white" : "text-slate-400 hover:text-white"}`}><I className="h-3.5 w-3.5" />{t.label}</button>; })}
+        </div></nav>
       </header>
 
       {menu && (
@@ -160,7 +160,7 @@ export default function VipPortal() {
               <div className="min-w-0 flex-1"><div className="truncate text-sm font-bold">{me.username}</div><div className="text-xs text-emerald-300">{inr(balance)}</div></div>
               <button onClick={() => setMenu(false)} className="h-8 w-8 rounded-lg bg-white/5 flex items-center justify-center cursor-pointer"><X className="h-4 w-4" /></button>
             </div>
-            {TABS.map((t) => { const I = t.icon; return <button key={t.id} onClick={() => { setTab(t.id); setMenu(false); window.scrollTo({ top: 0 }); }} className={`mb-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold cursor-pointer ${tab === t.id ? "bg-gradient-to-r from-violet-600 to-indigo-500" : "hover:bg-white/5 text-slate-200"}`}><I className="h-4 w-4" />{t.label}</button>; })}
+            {TABS.map((t) => { const I = t.icon; return <button key={t.id} onClick={() => { setTab(t.id); setMenu(false); window.scrollTo({ top: 0 }); }} className={`mb-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold cursor-pointer ${tab === t.id ? "bg-gradient-to-r from-fuchsia-600 to-violet-600" : "hover:bg-white/5 text-slate-200"}`}><I className="h-4 w-4" />{t.label}</button>; })}
             <button onClick={logout} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 py-2.5 text-sm font-bold text-rose-300 cursor-pointer"><LogOut className="h-4 w-4" />Logout</button>
           </aside>
         </div>
@@ -171,7 +171,7 @@ export default function VipPortal() {
         {tab === "home" && (<>
           <Card className="space-y-4 !bg-[#111118]">
             <div className="flex items-center gap-3">
-              <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 flex items-center justify-center"><Crown className="h-5 w-5" /></div>
+              <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-fuchsia-600 to-violet-600 flex items-center justify-center"><Crown className="h-5 w-5" /></div>
               <div className="min-w-0"><div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Welcome</div><div className="flex items-center gap-2"><span className="truncate text-xl font-bold text-slate-50">{me.username}</span><span className="rounded-md border border-white/10 bg-[#0c0c12] px-2 py-0.5 text-[9px] font-bold tracking-wider text-violet-300">{crown}</span></div></div>
               <ShieldCheck className="ml-auto h-5 w-5 text-emerald-400/70" />
             </div>
@@ -180,7 +180,7 @@ export default function VipPortal() {
               <span className="text-2xl font-bold text-emerald-400">{inr(balance)}</span>
             </div>
             <div className="flex flex-wrap gap-2.5">
-              <button onClick={() => setTab("buy")} className="flex items-center gap-1.5 rounded-lg bg-[#7c3aed] px-4 py-2 text-sm font-medium hover:bg-[#6d28d9] cursor-pointer"><Zap className="h-4 w-4" />Buy Keys</button>
+              <button onClick={() => setTab("buy")} className="flex items-center gap-1.5 rounded-lg bg-[#9333ea] px-4 py-2 text-sm font-medium hover:bg-[#7e22ce] cursor-pointer"><Zap className="h-4 w-4" />Buy Keys</button>
               <button onClick={() => setTab("web")} className="rounded-lg border border-white/10 bg-[#16161f] px-4 py-2 text-sm text-slate-200 cursor-pointer">My Bot</button>
               <button onClick={() => setTab("add")} className="rounded-lg border border-white/10 bg-[#16161f] px-4 py-2 text-sm text-slate-200 cursor-pointer">Add Balance</button>
             </div>
@@ -194,9 +194,9 @@ export default function VipPortal() {
           </div>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Card className="space-y-3 !bg-[#111118]">
-              <div className="flex items-center gap-3"><div className="h-10 w-10 rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 flex items-center justify-center"><Send className="h-4 w-4" /></div><div className="font-bold">Telegram Sale Bot</div><span className="ml-auto rounded-md border border-white/10 bg-[#0c0c12] px-2 py-1 text-[9px] font-bold tracking-wider text-slate-400">MY STORE &amp; BOT</span></div>
+              <div className="flex items-center gap-3"><div className="h-10 w-10 rounded-xl bg-gradient-to-br from-fuchsia-600 to-violet-600 flex items-center justify-center"><Send className="h-4 w-4" /></div><div className="font-bold">Telegram Sale Bot</div><span className="ml-auto rounded-md border border-white/10 bg-[#0c0c12] px-2 py-1 text-[9px] font-bold tracking-wider text-slate-400">MY STORE &amp; BOT</span></div>
               <p className="text-xs text-slate-400">Launch your own website and Telegram bot, then manage prices, products and payments like a co-admin.</p>
-              <button onClick={() => setTab("web")} className="w-full rounded-lg bg-[#7c3aed] py-2.5 text-sm font-semibold hover:bg-[#6d28d9] cursor-pointer">Open My Web / Bot</button>
+              <button onClick={() => setTab("web")} className="w-full rounded-lg bg-[#9333ea] py-2.5 text-sm font-semibold hover:bg-[#7e22ce] cursor-pointer">Open My Web / Bot</button>
             </Card>
             <div className="space-y-4">
               <Card className="!bg-[#111118]"><div className="flex items-center gap-4"><div className="flex-1"><div className="flex items-center gap-2"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15"><Wallet className="h-3.5 w-3.5 text-emerald-400" /></span><span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Monthly spend</span></div><div className="mt-2 text-2xl font-bold text-emerald-400">{inr(monthSpend)}</div><div className="text-[11px] text-slate-500">last 30 days</div></div>
@@ -288,7 +288,7 @@ function BuyKeys({ items, balance, onBought, paused, name }: { items: Item[]; ba
   }
   return (
     <Card className="space-y-3 !border-violet-500/30 !bg-gradient-to-b from-[#1b0b40] to-[#0b0d18]">
-      <Mark name={name} />
+      <Mark name={name} top />
       <Title icon={Zap} right={<span className="rounded-full border border-violet-400/30 bg-violet-500/15 px-2 py-0.5 text-[10px] text-violet-200">Instant Key Delivery</span>}>Key Generator</Title>
       {paused && <p className="relative z-10 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Buying is paused for a short time. Please try again later.</p>}
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products..." className="relative z-10 w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-sm" />
@@ -296,7 +296,7 @@ function BuyKeys({ items, balance, onBought, paused, name }: { items: Item[]; ba
       {product && <Pick value={cur?.duration || ""} placeholder="Choose duration..." options={durs.map((d) => ({ v: d.duration, l: `${d.duration} — ${inr(d.price)}` }))} onPick={(v) => setDur(v)} />}
       <div className="relative z-10 grid grid-cols-4 gap-2">{[1, 3, 5, 10].map((n) => <button key={n} onClick={() => setQty(n)} className={`rounded-xl border py-2 text-xs font-bold cursor-pointer ${qty === n ? "border-violet-400 bg-violet-600/30" : "border-white/10 bg-white/5"}`}>×{n}</button>)}</div>
       {cur && <div className="relative z-10 flex items-center justify-between rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-xs"><span className={ready ? "text-emerald-300" : "text-amber-300"}>{ready ? (cur.stock != null ? `${cur.stock} in stock` : "Available") : cur.status !== "ONLINE" ? "Maintenance" : "Out of stock"}</span><span>Total <b className="text-emerald-400 text-base">{inr(total)}</b></span></div>}
-      <button onClick={buy} disabled={!ready || busy || total > balance} className="relative z-10 w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 py-3 text-sm font-extrabold disabled:opacity-40 cursor-pointer">{busy ? "Generating..." : total > balance && cur ? "Not enough balance" : "GENERATE KEYS"}</button>
+      <button onClick={buy} disabled={!ready || busy || total > balance} className="relative z-10 w-full rounded-xl bg-gradient-to-r from-fuchsia-600 to-violet-600 py-3 text-sm font-extrabold disabled:opacity-40 cursor-pointer">{busy ? "Generating..." : total > balance && cur ? "Not enough balance" : "GENERATE KEYS"}</button>
       {msg && <p className="text-xs text-slate-300">{msg}</p>}
       {keys.map((k, i) => <div key={i} className="relative z-10 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-2.5"><span className="min-w-0 flex-1 truncate font-mono text-xs">{k}</span><CopyBtn text={k} /></div>)}
       {keys.length > 1 && <CopyBtn text={keys.join("\n")} />}
@@ -357,7 +357,7 @@ function MyWeb() {
   return <Card className="space-y-3"><Title icon={Store}>My website + Telegram bot</Title>
     <p className="text-sm"><b>{st.brandName}</b> · <span className="text-emerald-400">{st.status}</span></p>
     {st.url && <a href={st.url} target="_blank" rel="noreferrer" className="block rounded-xl border border-white/10 bg-black/30 p-3 text-sm text-violet-300 break-all">Open my website: {st.url}</a>}
-    {st.adminUrl && <a href={st.adminUrl} target="_blank" rel="noreferrer" className="block rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 p-3 text-center text-sm font-extrabold">OPEN MY CO-ADMIN PANEL</a>}
+    {st.adminUrl && <a href={st.adminUrl} target="_blank" rel="noreferrer" className="block rounded-xl bg-gradient-to-r from-fuchsia-600 to-violet-600 p-3 text-center text-sm font-extrabold">OPEN MY CO-ADMIN PANEL</a>}
     <p className="text-xs text-slate-400">Sign in there with your co-admin username and password. Products, prices, payments, branding and the Telegram bot are in that panel.</p></Card>;
 }
 
@@ -373,7 +373,7 @@ function Subs({ allowed, balance, onChanged }: { allowed: boolean; balance: numb
     <Card className="space-y-3"><Title icon={Users}>Create sub-seller</Title>
       <p className="text-xs text-slate-400">Their price = your price + markup %. They sign in here and buy with money you send them. You earn the markup.</p>
       <div className="grid gap-2 sm:grid-cols-3"><input className={inp} placeholder="Username" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} /><input className={inp} placeholder="Password (8+)" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /><input className={inp} placeholder="Markup %" inputMode="decimal" value={f.markup} onChange={(e) => setF({ ...f, markup: e.target.value.replace(/[^0-9.]/g, "") })} /></div>
-      <button disabled={busy || !f.username || !f.password} onClick={() => act({ action: "create", ...f }, `Created. Send them: this website, username ${f.username}, password ${f.password}`)} className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 px-5 py-2.5 text-xs font-extrabold disabled:opacity-40 cursor-pointer">CREATE</button>
+      <button disabled={busy || !f.username || !f.password} onClick={() => act({ action: "create", ...f }, `Created. Send them: this website, username ${f.username}, password ${f.password}`)} className="rounded-xl bg-gradient-to-r from-fuchsia-600 to-violet-600 px-5 py-2.5 text-xs font-extrabold disabled:opacity-40 cursor-pointer">CREATE</button>
       {msg && <p className="text-xs text-slate-200 break-words">{msg}</p>}
     </Card>
     {list.map((s) => <Card key={s.username} className="space-y-2.5">
@@ -428,7 +428,7 @@ function VipPay({ amount, username, onClose }: { amount: string; username: strin
         {step === "mobile" && <Card className="space-y-3 !bg-[#111118]"><Title icon={QrCode}>Pay ₹{amount}</Title><p className="text-xs text-slate-400">Enter your 10-digit mobile number once. It is saved on this device.</p>
           <input value={mob} onChange={(e) => setMob(e.target.value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" placeholder="10-digit mobile number" className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-3 text-sm" />
           {err && <p className="text-xs text-rose-300">{err}</p>}
-          <button disabled={busy || mob.length !== 10} onClick={() => create(mob)} className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 py-3 text-sm font-extrabold disabled:opacity-40 cursor-pointer">{busy ? "Please wait..." : "SHOW QR"}</button></Card>}
+          <button disabled={busy || mob.length !== 10} onClick={() => create(mob)} className="w-full rounded-xl bg-gradient-to-r from-fuchsia-600 to-violet-600 py-3 text-sm font-extrabold disabled:opacity-40 cursor-pointer">{busy ? "Please wait..." : "SHOW QR"}</button></Card>}
         {step === "pay" && pay && <div className="overflow-hidden rounded-3xl border border-emerald-500/20 bg-gradient-to-b from-[#0b1a17] to-[#0b0d18]">
           <div className="flex items-center justify-between px-5 pt-5"><div><div className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Scan &amp; pay</div><div className="text-3xl font-black text-white">₹{pay.amount}</div></div>
             <div className="text-right"><div className="text-[10px] uppercase tracking-widest text-slate-400">Expires in</div><div className={`font-mono text-xl font-bold ${left < 60 ? "text-rose-400" : "text-emerald-400"}`}>{mm}</div></div></div>
@@ -436,12 +436,12 @@ function VipPay({ amount, username, onClose }: { amount: string; username: strin
           <div className="space-y-2.5 p-5">
             <div className="flex items-center justify-between rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-xs"><span className="truncate text-slate-300">{pay.upi_id}</span><button onClick={() => { try { navigator.clipboard.writeText(pay.upi_id); } catch {} }} className="ml-2 shrink-0 font-bold text-emerald-400 cursor-pointer">Copy</button></div>
             <a href={deep} className="block rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 py-3 text-center text-sm font-extrabold md:hidden">OPEN UPI APP</a>
-            {pay.needs_utr !== false && <><input value={utr} onChange={(e) => setUtr(e.target.value.replace(/\D/g, ""))} placeholder="UTR number (after paying)" className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-3 text-sm" /><button onClick={() => verify(false)} className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 py-3 text-sm font-extrabold cursor-pointer">I HAVE PAID, VERIFY</button></>}
+            {pay.needs_utr !== false && <><input value={utr} onChange={(e) => setUtr(e.target.value.replace(/\D/g, ""))} placeholder="UTR number (after paying)" className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-3 text-sm" /><button onClick={() => verify(false)} className="w-full rounded-xl bg-gradient-to-r from-fuchsia-600 to-violet-600 py-3 text-sm font-extrabold cursor-pointer">I HAVE PAID, VERIFY</button></>}
             {pay.needs_utr === false && <p className="text-center text-xs text-emerald-300"><Loader2 className="mr-1 inline h-3.5 w-3.5 animate-spin" />Waiting for your payment. It is detected automatically.</p>}
             {info && <p className="text-center text-xs text-amber-300">{info}</p>}
             {left === 0 && <p className="text-center text-xs text-rose-300">This QR expired. Close and start again. If you already paid, wait a minute: it is still checked.</p>}
           </div></div>}
-        {step === "done" && <Card className="space-y-3 text-center !bg-[#111118]"><div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/15"><Check className="h-7 w-7 text-emerald-400" /></div><div className="text-lg font-extrabold">Payment received</div><p className="text-xs text-slate-400">Your wallet was credited.</p><button onClick={onClose} className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 py-3 text-sm font-extrabold cursor-pointer">DONE</button></Card>}
+        {step === "done" && <Card className="space-y-3 text-center !bg-[#111118]"><div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/15"><Check className="h-7 w-7 text-emerald-400" /></div><div className="text-lg font-extrabold">Payment received</div><p className="text-xs text-slate-400">Your wallet was credited.</p><button onClick={onClose} className="w-full rounded-xl bg-gradient-to-r from-fuchsia-600 to-violet-600 py-3 text-sm font-extrabold cursor-pointer">DONE</button></Card>}
       </div>
     </div>
   );
