@@ -354,8 +354,11 @@ function MyWeb() {
   useEffect(() => { fetch("/api/vip/mystore", { cache: "no-store" }).then((r) => r.json()).then((j) => setSt(j.store ?? null)).catch(() => setSt(null)); }, []);
   if (st === undefined) return <Loader2 className="h-5 w-5 animate-spin text-violet-400" />;
   if (!st) return <div className="space-y-3"><Card><Title icon={Store}>Launch my website + Telegram bot</Title><p className="text-xs text-slate-300">You do not have your own store yet. Fill the form below to launch it. After launch you control it like a co-admin: prices, products, payments, branding and your Telegram bot.</p></Card><div className="rounded-2xl overflow-hidden"><LaunchPage /></div></div>;
+  if (st.suspended) return <Card className="space-y-3"><Title icon={Store}>My website + Telegram bot</Title>
+    <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4"><div className="text-sm font-extrabold text-amber-200">Your store is suspended</div><p className="mt-1 text-xs text-amber-100/80"><b>{st.brandName}</b> is currently switched off, so customers cannot use it. This usually happens when the plan has expired or a payment is pending. Please contact the owner to activate it again.</p></div></Card>;
+  if (st.status !== "approved") return <Card className="space-y-3"><Title icon={Store}>My website + Telegram bot</Title><div className="rounded-xl border border-white/10 bg-[#0c0c12] p-4 text-sm"><b>{st.brandName}</b> · your application is being reviewed. You will get access here as soon as it is approved.</div></Card>;
   return <Card className="space-y-3"><Title icon={Store}>My website + Telegram bot</Title>
-    <p className="text-sm"><b>{st.brandName}</b> · <span className="text-emerald-400">{st.status}</span></p>
+    <p className="text-sm"><b>{st.brandName}</b> · <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">ACTIVE</span></p>
     {st.url && <a href={st.url} target="_blank" rel="noreferrer" className="block rounded-xl border border-white/10 bg-black/30 p-3 text-sm text-violet-300 break-all">Open my website: {st.url}</a>}
     {st.adminUrl && <a href={st.adminUrl} target="_blank" rel="noreferrer" className="block rounded-xl bg-gradient-to-r from-fuchsia-600 to-violet-600 p-3 text-center text-sm font-extrabold">OPEN MY CO-ADMIN PANEL</a>}
     <p className="text-xs text-slate-400">Sign in there with your co-admin username and password. Products, prices, payments, branding and the Telegram bot are in that panel.</p></Card>;

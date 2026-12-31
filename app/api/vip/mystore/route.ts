@@ -12,5 +12,5 @@ export async function GET(request: NextRequest) {
   const app = await myApplication(auth.user as any, auth.tenant);
   const root = (await launchOptions()).root;
   const url = app && root && app.slug ? `https://${app.slug}.${root}` : null;
-  return NextResponse.json({ success: true, store: app ? { brandName: app.brandName, status: app.status, url, adminUrl: url ? url + "/admin" : null } : null }, { headers: { "Cache-Control": "private, no-store" } });
+  return NextResponse.json({ success: true, store: app ? { brandName: app.brandName, status: app.status, suspended: app.storeStatus === "suspended", url, adminUrl: url ? url + "/admin" : null } : null }, { headers: { "Cache-Control": "private, no-store" } });
 }

@@ -109,7 +109,18 @@ export async function myApplication(applicant: Applicant, tenant: Tenant) {
     .eq("applicant_user_id", String(applicant.id)).eq("applicant_tenant_id", tenant.id)
     .order("created_at", { ascending: false }).limit(1);
   const r: any = data?.[0];
-  return r ? { id: r.id, brandName: r.brand_name, slug: r.slug, status: r.status, note: r.status === "rejected" ? r.review_note ?? "" : "", createdAt: r.created_at } : null;
+  if (!r) return null;
+  let storeStatus = "";
+  if (r.status === "approved") {
+    // A deleted store has its slug renamed ("deleted-..."): the old approval no longer counts, so the seller can launch again.
+    const t = await supabaseAdmin.from("tenants").select("status").eq("slug", r.slug).limit(1);
+    if (!t.error && !(t.data?.length)) {
+      await supabaseAdmin.from("tenant_applications").update({ status: "rejected", review_note: "store deleted" }).eq("id", r.id);
+      return null;
+    }
+    storeStatus = String((t.data as any[])?.[0]?.status ?? "");
+  }
+  return { id: r.id, brandName: r.brand_name, slug: r.slug, status: r.status, storeStatus, note: r.status === "rejected" ? r.review_note ?? "" : "", createdAt: r.created_at };
 }
 
 /* --------------------------------- owner ---------------------------------- */
