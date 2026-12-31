@@ -12,5 +12,5 @@ export async function GET(request: NextRequest) {
   const r = String(auth.user.role).toLowerCase();
   const vip = r !== "reseller" || (await isVipSeller(auth.tenant.id, auth.user.username));
   c.usdOn = vip ? c.usdOn : c.usdReseller;
-  return NextResponse.json({ success: true, usdOn: c.usdOn, rate: c.rate, notice: c.notice, pause: c.pause, allowSubs: c.allowSubs }, { headers: { "Cache-Control": "private, no-store" } });
+  return NextResponse.json({ success: true, usdOn: c.usdOn, rate: c.rate, faceRate: c.faceRate > 0 ? c.faceRate : c.rate, notice: c.notice, pause: c.pause, allowSubs: c.allowSubs }, { headers: { "Cache-Control": "private, no-store" } });
 }

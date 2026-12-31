@@ -9,6 +9,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
   const auth = await requireUser(request);
   if (!auth.ok) return auth.response;
+  if (["admin", "coadmin"].includes(String(auth.user.role).toLowerCase())) return NextResponse.json({ success: true, store: null, admin: true }, { headers: { "Cache-Control": "private, no-store" } });
   const app = await myApplication(auth.user as any, auth.tenant);
   const root = (await launchOptions()).root;
   const url = app && root && app.slug ? `https://${app.slug}.${root}` : null;

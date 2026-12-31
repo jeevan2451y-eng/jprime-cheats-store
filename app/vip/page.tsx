@@ -26,7 +26,7 @@ const TABS: { id: Tab; label: string; icon: any }[] = [
   { id: "api", label: "API Access", icon: Plug },
   { id: "account", label: "Account", icon: Lock },
 ];
-const FX = { on: false, rate: 85 };
+const FX = { on: false, rate: 85, face: 85 };
 const inr = (n: number) => FX.on ? `$${(Number(n || 0) / FX.rate).toFixed(2)}` : `₹${(Math.round(Number(n || 0) * 100) / 100).toLocaleString("en-IN")}`;
 const when = (s: any) => { const d = new Date(s); return isNaN(+d) ? "" : d.toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }); };
 
@@ -36,7 +36,7 @@ function CopyBtn({ text }: { text: string }) {
 }
 const Card = ({ children, className = "" }: { children: any; className?: string }) => <div className={`relative rounded-2xl border border-white/10 bg-[#0b0d18] p-4 shadow-[0_0_30px_-18px_rgba(139,92,246,.6)] ${className}`}>{children}</div>;
 function Mark({ name, top = false }: { name: string; top?: boolean }) {
-  return <div aria-hidden className={`pointer-events-none absolute inset-0 overflow-hidden rounded-2xl ${top ? "z-30" : "z-0"}`}><div className={`absolute -inset-10 flex -rotate-12 flex-wrap content-start gap-x-10 gap-y-9 ${top ? "opacity-[0.10]" : "opacity-[0.07]"}`}>{Array.from({ length: 60 }).map((_, i) => <span key={i} className="whitespace-nowrap text-sm font-black tracking-widest text-white">{name.toUpperCase()}</span>)}</div></div>;
+  return <div aria-hidden className={`pointer-events-none absolute inset-0 overflow-hidden rounded-2xl ${top ? "z-30" : "z-0"}`}><div className={`absolute -inset-10 flex -rotate-12 flex-wrap content-start gap-x-6 gap-y-6 ${top ? "opacity-[0.13]" : "opacity-[0.07]"}`}>{Array.from({ length: 160 }).map((_, i) => <span key={i} className="whitespace-nowrap text-sm font-black tracking-widest text-white">{name.toUpperCase()}</span>)}</div></div>;
 }
 const Title = ({ icon: I, children, right }: { icon: any; children: any; right?: any }) => <div className="relative z-10 flex items-center gap-2.5 pb-3 mb-3 border-b border-white/10"><div className="h-9 w-9 rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-violet-600/30"><I className="h-4 w-4 text-white" /></div><h2 className="text-sm font-extrabold tracking-wide text-white">{children}</h2><div className="ml-auto">{right}</div></div>;
 
@@ -98,7 +98,7 @@ export default function VipPortal() {
   const loadData = useCallback(async () => {
     const get = (u: string) => fetch(u, { cache: "no-store" }).then((r) => r.json()).catch(() => ({}));
     const [w, p, t, pn, cf] = await Promise.all([get("/api/get-wallet"), get("/api/get-purchases"), get("/api/wallet-history"), get("/api/reseller/panel"), get("/api/vip/config")]);
-    if (cf.success) { FX.on = cf.usdOn === true; FX.rate = Number(cf.rate) > 0 ? Number(cf.rate) : 85; setCfg({ notice: String(cf.notice || ""), pause: cf.pause === true, allowSubs: cf.allowSubs !== false }); setFx((n) => n + 1); }
+    if (cf.success) { FX.on = cf.usdOn === true; FX.rate = Number(cf.rate) > 0 ? Number(cf.rate) : 85; FX.face = Number(cf.faceRate) > 0 ? Number(cf.faceRate) : FX.rate; setCfg({ notice: String(cf.notice || ""), pause: cf.pause === true, allowSubs: cf.allowSubs !== false }); setFx((n) => n + 1); }
     if (w.success) setBalance(Number(w.balance) || 0);
     setPurchases(Array.isArray(p.purchases) ? p.purchases : []);
     setTxs(Array.isArray(t.transactions) ? t.transactions : []);
@@ -307,18 +307,18 @@ function BuyKeys({ items, balance, onBought, paused, name }: { items: Item[]; ba
 
 const fxRate = () => FX.rate;
 function Deposit({ name, txs, onPay }: { name: string; txs: any[]; onPay: (inr: string) => void }) {
-  const tiles = FX.on ? [1, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((d) => ({ pay: Math.ceil(d * fxRate()), get: d })) : [100, 200, 500, 1000, 2000, 5000].map((v) => ({ pay: v, get: v }));
+  const tiles = FX.on ? [1, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((d) => ({ pay: Math.round(d * FX.face), get: Math.round((d * FX.face / fxRate()) * 100) / 100, face: d })) : [100, 200, 500, 1000, 2000, 5000].map((v) => ({ pay: v, get: v, face: v }));
   const [sel, setSel] = useState(tiles[0]);
   const [method, setMethod] = useState<"upi" | "binance">("upi");
   const deps = txs.filter((t) => String(t.type) === "deposit").slice(0, 10);
   return (
     <div className="grid gap-4 md:grid-cols-[1.2fr_1fr]">
       <Card className="space-y-3">
-        <Mark name={name} />
+        <Mark name={name} top />
         <div className="relative z-10 rounded-lg border border-dashed border-violet-500/40 bg-violet-500/10 px-3 py-1.5 text-center text-[11px] text-violet-200">Private offer for <b>{name}</b> · do not share</div>
         <div className="relative z-10 text-[11px] font-bold tracking-widest text-slate-400">SELECT AMOUNT</div>
         <div className="relative z-10 grid grid-cols-2 gap-2.5">
-          {tiles.map((t) => <button key={t.pay} onClick={() => setSel(t)} className={`rounded-xl border p-2.5 text-left cursor-pointer ${sel.pay === t.pay ? "border-violet-400 bg-violet-600/20" : "border-white/10 bg-black/30"}`}><div className="flex justify-between text-[9px] text-slate-500"><span>PAY</span><span>GET</span></div><div className="flex justify-between text-sm font-extrabold"><span>₹{t.pay}</span><span className="text-emerald-400">{FX.on ? `$${t.get}` : `₹${t.get}`}</span></div></button>)}
+          {tiles.map((t) => <button key={t.pay} onClick={() => setSel(t)} className={`relative rounded-xl border p-2.5 text-left cursor-pointer ${sel.pay === t.pay ? "border-violet-400 bg-violet-600/20" : "border-white/10 bg-black/30"}`}>{FX.on && t.get > t.face * 1.001 && <span className="absolute -top-2 right-2 rounded bg-emerald-600 px-1.5 py-0.5 text-[9px] font-black text-white">+{Math.round((t.get / t.face - 1) * 100)}%</span>}<div className="flex justify-between text-[9px] text-slate-500"><span>PAY</span><span>GET</span></div><div className="flex justify-between text-sm font-extrabold"><span>{FX.on ? `$${t.face}` : `₹${t.pay}`}</span><span className="text-emerald-400">{FX.on ? `$${t.get}` : `₹${t.get}`}</span></div></button>)}
         </div>
         <div className="relative z-10 text-[11px] font-bold tracking-widest text-slate-400">PAYMENT METHOD</div>
         <div className="relative z-10 grid grid-cols-2 gap-2.5">
@@ -360,8 +360,9 @@ function Top() {
 
 function MyWeb() {
   const [st, setSt] = useState<any>(undefined);
-  useEffect(() => { fetch("/api/vip/mystore", { cache: "no-store" }).then((r) => r.json()).then((j) => setSt(j.store ?? null)).catch(() => setSt(null)); }, []);
+  useEffect(() => { fetch("/api/vip/mystore", { cache: "no-store" }).then((r) => r.json()).then((j) => setSt(j.admin ? { admin: true } : j.store ?? null)).catch(() => setSt(null)); }, []);
   if (st === undefined) return <Loader2 className="h-5 w-5 animate-spin text-violet-400" />;
+  if (st && st.admin) return <Card><Title icon={Store}>My website + Telegram bot</Title><p className="text-xs text-slate-300">You are signed in as admin. Manage stores and bots from the Admin panel on the main website.</p></Card>;
   if (!st) return <div className="space-y-3"><Card><Title icon={Store}>Launch my website + Telegram bot</Title><p className="text-xs text-slate-300">You do not have your own store yet. Fill the form below to launch it. After launch you control it like a co-admin: prices, products, payments, branding and your Telegram bot.</p></Card><div className="rounded-2xl overflow-hidden"><LaunchPage /></div></div>;
   if (st.suspended) return <Card className="space-y-3"><Title icon={Store}>My website + Telegram bot</Title>
     <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4"><div className="text-sm font-extrabold text-amber-200">Your store is suspended</div><p className="mt-1 text-xs text-amber-100/80"><b>{st.brandName}</b> is currently switched off, so customers cannot use it. This usually happens when the plan has expired or a payment is pending. Please contact the owner to activate it again.</p></div></Card>;

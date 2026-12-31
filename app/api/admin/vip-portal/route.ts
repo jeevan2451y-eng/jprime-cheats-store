@@ -4,7 +4,7 @@ import { OWNER_TENANT_ID } from "@/lib/tenant";
 import { tdb } from "@/lib/tenant-db";
 import { loadVipRole, saveVipRole, vipKey, round2 } from "@/lib/vip-role";
 import { listItems } from "@/lib/reseller-api";
-import { loadPortalCfg, portalHost, savePortalCfg } from "@/lib/vip-portal";
+import { loadPortalCfg, portalHost, portalMembers, savePortalCfg } from "@/lib/vip-portal";
 
 export const dynamic = "force-dynamic";
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -17,8 +17,7 @@ export async function GET(request: NextRequest) {
   const cfg = await loadPortalCfg(auth.tenant.id);
   const out: any = { success: true, host: portalHost(), ...cfg };
   if (request.nextUrl.searchParams.get("items") === "1") {
-    const [items, vr] = await Promise.all([listItems(auth.tenant.id, auth.user.username), loadVipRole(auth.tenant.id)]);
-    out.items = items.map((i) => { const k = vipKey(i.product, i.duration); const inr = vr.prices[k] ?? i.price; return { key: k, product: i.product, duration: i.duration, pid: i.product_id, inr, custom: vr.prices[k] != null }; });
+    out.members = await portalMembers(auth.tenant.id);
   }
   return NextResponse.json(out, { headers: NO_STORE });
 }
@@ -50,7 +49,8 @@ export async function POST(request: NextRequest) {
     const rate = Number(b?.rate);
     if (!Number.isFinite(rate) || rate < 1 || rate > 1000) return fail("Rate must be between 1 and 1000 (rupees for 1 dollar).");
     const c = await loadPortalCfg(t);
-    await savePortalCfg(t, { ...c, usdOn: b?.on !== false, rate: round2(rate) });
+    const face = Number(b?.faceRate); if (b?.faceRate !== "" && b?.faceRate != null && (!Number.isFinite(face) || face < 1 || face > 100000)) return fail("Deposit price must be between 1 and 100000.");
+    await savePortalCfg(t, { ...c, usdOn: b?.on !== false, rate: round2(rate), faceRate: Number.isFinite(face) && face > 0 ? round2(face) : 0 });
     return NextResponse.json({ success: true, usdOn: b?.on !== false, rate: round2(rate) }, { headers: NO_STORE });
   }
 
