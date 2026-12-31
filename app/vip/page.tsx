@@ -309,6 +309,7 @@ const fxRate = () => FX.rate;
 function Deposit({ name, txs, onPay }: { name: string; txs: any[]; onPay: (inr: string) => void }) {
   const tiles = FX.on ? [1, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((d) => ({ pay: Math.ceil(d * fxRate()), get: d })) : [100, 200, 500, 1000, 2000, 5000].map((v) => ({ pay: v, get: v }));
   const [sel, setSel] = useState(tiles[0]);
+  const [method, setMethod] = useState<"upi" | "binance">("upi");
   const deps = txs.filter((t) => String(t.type) === "deposit").slice(0, 10);
   return (
     <div className="grid gap-4 md:grid-cols-[1.2fr_1fr]">
@@ -317,9 +318,15 @@ function Deposit({ name, txs, onPay }: { name: string; txs: any[]; onPay: (inr: 
         <div className="relative z-10 rounded-lg border border-dashed border-violet-500/40 bg-violet-500/10 px-3 py-1.5 text-center text-[11px] text-violet-200">Private offer for <b>{name}</b> · do not share</div>
         <div className="relative z-10 text-[11px] font-bold tracking-widest text-slate-400">SELECT AMOUNT (TAP TO PAY)</div>
         <div className="relative z-10 grid grid-cols-2 gap-2.5">
-          {tiles.map((t) => <button key={t.pay} onClick={() => { setSel(t); onPay(String(t.pay)); }} className={`rounded-xl border p-2.5 text-left cursor-pointer ${sel.pay === t.pay ? "border-violet-400 bg-violet-600/20" : "border-white/10 bg-black/30"}`}><div className="flex justify-between text-[9px] text-slate-500"><span>PAY</span><span>GET</span></div><div className="flex justify-between text-sm font-extrabold"><span>₹{t.pay}</span><span className="text-emerald-400">{FX.on ? `$${t.get}` : `₹${t.get}`}</span></div></button>)}
+          {tiles.map((t) => <button key={t.pay} onClick={() => { setSel(t); if (method === "upi") onPay(String(t.pay)); }} className={`rounded-xl border p-2.5 text-left cursor-pointer ${sel.pay === t.pay ? "border-violet-400 bg-violet-600/20" : "border-white/10 bg-black/30"}`}><div className="flex justify-between text-[9px] text-slate-500"><span>PAY</span><span>GET</span></div><div className="flex justify-between text-sm font-extrabold"><span>₹{t.pay}</span><span className="text-emerald-400">{FX.on ? `$${t.get}` : `₹${t.get}`}</span></div></button>)}
         </div>
-        <p className="relative z-10 text-center text-[11px] text-slate-400">Tap an amount to pay with UPI. Your balance is credited automatically.</p>
+        <div className="relative z-10 text-[11px] font-bold tracking-widest text-slate-400">PAYMENT METHOD</div>
+        <div className="relative z-10 grid grid-cols-2 gap-2.5">
+          <button onClick={() => setMethod("upi")} className={`rounded-xl border p-3 text-left cursor-pointer ${method === "upi" ? "border-violet-400 bg-violet-600/20" : "border-white/10 bg-black/30"}`}><div className="text-sm font-bold"><span className="mr-1.5 text-emerald-400">₹</span>UPI</div><div className="text-[10px] text-slate-400">India · instant</div></button>
+          <button onClick={() => setMethod("binance")} className={`rounded-xl border p-3 text-left cursor-pointer ${method === "binance" ? "border-amber-400 bg-amber-500/10" : "border-white/10 bg-black/30"}`}><div className="text-sm font-bold"><span className="mr-1.5 text-amber-400">◆</span>Binance</div><div className="text-[10px] text-slate-400">USDT</div></button>
+        </div>
+        {method === "binance" ? <div className="relative z-10 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-center"><div className="text-sm font-extrabold text-amber-200">Binance payment is coming soon</div><p className="mt-1 text-xs text-amber-100/80">USDT deposits will be available here shortly. Please use UPI for now.</p></div>
+          : <p className="relative z-10 text-center text-[11px] text-slate-400">Tap an amount to pay with UPI. Your balance is credited automatically.</p>}
       </Card>
       <Card><Title icon={History}>Recent Deposits</Title>
         {deps.map((t, i) => <div key={i} className="mb-2 rounded-xl border-l-2 border-emerald-500 border border-white/10 bg-black/30 p-3"><div className="flex items-center justify-between text-sm font-bold"><span>UPI</span><span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-300">Completed</span></div><div className="flex justify-between text-xs"><span className="text-slate-400">₹{Number(t.amount).toFixed(2)}</span><b className="text-emerald-400">+{inr(Number(t.amount))}</b></div><div className="text-[10px] text-slate-600">{when(t.created_at)}</div></div>)}

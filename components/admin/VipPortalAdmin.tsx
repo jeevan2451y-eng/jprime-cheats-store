@@ -81,7 +81,7 @@ export default function VipPortalAdmin() {
 
       <div className={box}>
         <h3 className="text-sm font-bold text-white">Dollar prices ($)</h3>
-        <p className="text-xs text-slate-400">The private website can show everything in dollars. Wallet money stays in rupees: a seller who adds ₹{r * 10} sees ${(10).toFixed(2)}. Set how many rupees make 1 dollar, then (optional) set a dollar price per product below. It becomes the common VIP price (dollars × rate), so billing is always correct. Private prices given to one seller still win.</p>
+        <p className="text-xs text-slate-400">You only set prices in rupees (₹), as always. The private website turns every ₹ amount into dollars automatically: dollars = ₹ ÷ rate. Example: a ₹15 key is ${(15 / r).toFixed(2)} at ₹{r} = $1. Change the rate and every dollar amount updates by itself. Rupee prices, balances and billing never change.</p>
         <label className="flex items-center justify-between gap-3 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 cursor-pointer">
           <span className="text-xs text-slate-200">VIP sellers see dollars ($) on the private website (OFF = rupees ₹)</span>
           <input type="checkbox" checked={usdOn} disabled={busy} onChange={(e) => { setUsdOn(e.target.checked); run({ action: "usd_cfg", on: e.target.checked, rate }); }} className="h-5 w-5 shrink-0" />
@@ -92,25 +92,8 @@ export default function VipPortalAdmin() {
           <span className="text-xs text-slate-300">= $1</span>
           <button type="button" disabled={busy} onClick={() => run({ action: "usd_cfg", on: usdOn, rate }, () => { setMsg("Rate saved."); load(); })} className="rounded bg-violet-600 px-3 py-2 text-xs font-bold text-white cursor-pointer disabled:opacity-40">Save rate</button>
         </div>
-        <p className="text-[11px] text-amber-300/80">Changing the rate does not change rupee prices already saved. It only changes how they show in dollars and how new dollar prices convert.</p>
+        <p className="text-[11px] text-slate-500">Changing the rate only changes how amounts look in dollars. Nobody gains or loses money.</p>
 
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search product..." className={inp + " flex-1 min-w-[160px]"} />
-          <button type="button" disabled={busy || !changed.length} onClick={() => run({ action: "usd_set", prices: Object.fromEntries(changed.map((k) => [k, draft[k].trim() === "" ? null : draft[k]])) }, (j) => { setMsg(`Saved ${j.saved} dollar price(s).`); load(); })} className="rounded bg-emerald-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-40 cursor-pointer">Save {changed.length || ""} changes</button>
-        </div>
-        <div className="max-h-[520px] overflow-y-auto rounded-lg border border-slate-800">
-          <div className="grid grid-cols-[1fr_70px_90px] gap-2 px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500 sticky top-0 bg-slate-900">
-            <span>Product · duration</span><span className="text-right">VIP ₹</span><span className="text-right text-emerald-400">Price $</span>
-          </div>
-          {shown.map((x) => (
-            <div key={x.key} className="grid grid-cols-[1fr_70px_90px] items-center gap-2 border-t border-slate-800 px-3 py-2">
-              <div className="min-w-0"><p className="truncate text-xs text-slate-200">{x.product}</p><p className="text-[10px] text-slate-500">{x.duration} · ID {x.pid}{x.custom ? " · custom" : ""}</p></div>
-              <span className="text-right text-xs text-slate-400">₹{x.inr}</span>
-              <input inputMode="decimal" placeholder={usd(x.inr)} value={draft[x.key] ?? ""} onChange={(e) => setDraft((d) => ({ ...d, [x.key]: e.target.value.replace(",", ".").replace(/[^0-9.]/g, "") }))} className="w-full rounded border border-emerald-500/30 bg-slate-950 px-2 py-1.5 text-right text-xs text-emerald-200 placeholder-slate-600" />
-            </div>
-          ))}
-        </div>
-        <p className="text-[11px] text-slate-500">Grey number = current price in dollars. Type a new dollar price to change it. Leave a box untouched to keep it. To remove a custom price, type something, clear the box, then save.</p>
       </div>
     </div>
   );
