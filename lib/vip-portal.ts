@@ -11,24 +11,24 @@ export const portalHost = () => normalizeHost(process.env.VIP_PORTAL_HOST || DEF
 export const isPortalHost = (raw: string | null | undefined) => normalizeHost(raw) === portalHost();
 
 const KEY = "vip_portal";
-export type PortalCfg = { enforce: boolean; usdOn: boolean; rate: number };
+export type PortalCfg = { enforce: boolean; usdOn: boolean; rate: number; allResellers: boolean; allowSubs: boolean; pause: boolean; notice: string };
 export const DEFAULT_RATE = 85;
 const cache = new Map<string, { at: number; v: PortalCfg }>();
 
 export async function loadPortalCfg(tenantId: string): Promise<PortalCfg> {
   const hit = cache.get(tenantId);
   if (hit && Date.now() - hit.at < 15_000) return hit.v;
-  let v: PortalCfg = { enforce: true, usdOn: true, rate: DEFAULT_RATE };
+  let v: PortalCfg = { enforce: true, usdOn: true, rate: DEFAULT_RATE, allResellers: false, allowSubs: true, pause: false, notice: "" };
   try {
     const x = (await readSetting(tenantId, KEY)).data?.value;
-    if (x && typeof x === "object") { const r = Number(x.rate); v = { enforce: x.enforce !== false, usdOn: x.usdOn !== false, rate: Number.isFinite(r) && r > 0 ? r : DEFAULT_RATE }; }
+    if (x && typeof x === "object") { const r = Number(x.rate); v = { enforce: x.enforce !== false, usdOn: x.usdOn !== false, rate: Number.isFinite(r) && r > 0 ? r : DEFAULT_RATE, allResellers: x.allResellers === true, allowSubs: x.allowSubs !== false, pause: x.pause === true, notice: String(x.notice ?? "").slice(0, 300) }; }
   } catch {}
   cache.set(tenantId, { at: Date.now(), v });
   return v;
 }
 export async function savePortalCfg(tenantId: string, v: PortalCfg) {
   cache.delete(tenantId);
-  return writeSetting(tenantId, KEY, { enforce: v.enforce === true, usdOn: v.usdOn !== false, rate: v.rate > 0 ? v.rate : DEFAULT_RATE });
+  return writeSetting(tenantId, KEY, { enforce: v.enforce === true, usdOn: v.usdOn !== false, rate: v.rate > 0 ? v.rate : DEFAULT_RATE, allResellers: v.allResellers === true, allowSubs: v.allowSubs !== false, pause: v.pause === true, notice: String(v.notice || "").slice(0, 300) });
 }
 
 /** VIP seller = real reseller who is in the VIP list or has at least one private price. Admins are always allowed. */
@@ -36,6 +36,7 @@ export async function portalEligible(tenantId: string, username: string, role: s
   const r = String(role || "user").toLowerCase();
   if (r !== "user" && r !== "reseller") return true;
   if (r === "user") return false;
+  if ((await loadPortalCfg(tenantId)).allResellers) return true;
   if (isVipUser(await loadVipRole(tenantId), username)) return true;
   const { data } = await tdb(tenantId).from("reseller_price_overrides").select("username").eq("username", username).limit(1);
   return !!(data && data.length);
@@ -47,10 +48,7 @@ export async function portalGate(tenantId: string, host: string | null | undefin
   const onPortal = isPortalHost(host);
   const ok = await portalEligible(tenantId, username, role);
   if (onPortal) return ok ? null : "This private portal is only for VIP sellers. Please use our main website.";
-  if (String(role).toLowerCase() === "reseller" && ok && (await loadPortalCfg(tenantId)).enforce) {
-    return `VIP seller accounts use the private website: https://${portalHost()}`;
-  }
-  return null;
+  return null; // main website: sign-in works, the "use your private website" box is shown after login
 }
 
 /** Address to send a signed-in VIP seller to (shown on the main website), or null. */

@@ -9,5 +9,5 @@ export async function GET(request: NextRequest) {
   const auth = await requireUser(request);
   if (!auth.ok) return auth.response;
   const c = await loadPortalCfg(auth.tenant.id);
-  return NextResponse.json({ success: true, usdOn: c.usdOn, rate: c.rate }, { headers: { "Cache-Control": "private, no-store" } });
+  return NextResponse.json({ success: true, usdOn: c.usdOn, rate: c.rate, notice: c.notice, pause: c.pause, allowSubs: c.allowSubs }, { headers: { "Cache-Control": "private, no-store" } });
 }

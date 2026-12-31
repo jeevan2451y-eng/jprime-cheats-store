@@ -35,6 +35,7 @@ interface WalletModalProps {
   onOpenChange: (open: boolean) => void;
   balance: number;
   onBalanceUpdate?: (newBalance: number) => void;
+  presetAmount?: string;
 }
 
 interface Transaction {
@@ -98,9 +99,10 @@ function getStoredUsername(): string | null {
 const PENDING_KEY = "jp_pending_topup";
 const clearPending = () => { try { localStorage.removeItem(PENDING_KEY); } catch {} };
 
-export function WalletModal({ open, onOpenChange, balance, onBalanceUpdate }: WalletModalProps) {
+export function WalletModal({ open, onOpenChange, balance, onBalanceUpdate, presetAmount }: WalletModalProps) {
   const brand = useBrand();
   const [showDeposit, setShowDeposit] = useState(false);
+  useEffect(() => { if (open && presetAmount) { setAmount(presetAmount); setShowDeposit(true); } }, [open, presetAmount]);
   const [showHistory, setShowHistory] = useState(false);
   const [displayedBalance, setDisplayedBalance] = useState(0);
   const [amount, setAmount] = useState("");

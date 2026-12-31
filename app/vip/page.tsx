@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Bot, Check, Copy, Crown, History, Home, KeyRound, LayoutGrid, Loader2, LogOut, Menu, Plug, RefreshCw, Receipt, Wallet, X, Zap, BarChart3, Lock } from "lucide-react";
+import { Check, Copy, Crown, History, Home, Loader2, LogOut, Menu, Plug, RefreshCw, Receipt, Wallet, X, Zap, BarChart3, Lock, Trophy, Users, Store, Megaphone, ShieldCheck } from "lucide-react";
+import LaunchPage from "@/app/launch/page";
 import { WalletModal } from "@/components/wallet-modal";
 import { ResellerApiPanel } from "@/components/reseller-api-panel";
 import { ChangePasswordButton } from "@/components/change-password";
@@ -9,15 +10,18 @@ import KeyResetPage from "@/app/key-reset/page";
 
 type Me = { username: string; role: string; vip?: boolean };
 type Item = { product_id: number; product: string; duration: string; category: string; price: number; status: string; stock: number | null; in_stock: boolean };
-type Tab = "home" | "buy" | "stats" | "history" | "ledger" | "add" | "reset" | "api" | "account";
+type Tab = "home" | "buy" | "add" | "stats" | "top" | "history" | "ledger" | "reset" | "api" | "subs" | "web" | "account";
 
 const TABS: { id: Tab; label: string; icon: any }[] = [
   { id: "home", label: "Home", icon: Home },
   { id: "buy", label: "Buy Keys", icon: Zap },
+  { id: "add", label: "Deposit", icon: Wallet },
+  { id: "subs", label: "Sub-sellers", icon: Users },
+  { id: "web", label: "My Web / Bot", icon: Store },
   { id: "stats", label: "Statistics", icon: BarChart3 },
+  { id: "top", label: "Top 10", icon: Trophy },
   { id: "history", label: "Key History", icon: History },
   { id: "ledger", label: "Transactions", icon: Receipt },
-  { id: "add", label: "Add Money", icon: Wallet },
   { id: "reset", label: "Reset Keys", icon: RefreshCw },
   { id: "api", label: "API Access", icon: Plug },
   { id: "account", label: "Account", icon: Lock },
@@ -30,7 +34,11 @@ function CopyBtn({ text }: { text: string }) {
   const [ok, setOk] = useState(false);
   return <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(text); setOk(true); setTimeout(() => setOk(false), 1300); } catch {} }} className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px] font-bold text-slate-100 cursor-pointer">{ok ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}{ok ? "Copied" : "Copy"}</button>;
 }
-const Card = ({ children, className = "" }: { children: any; className?: string }) => <div className={`rounded-2xl border border-white/10 bg-[#0d0f1a] p-4 ${className}`}>{children}</div>;
+const Card = ({ children, className = "" }: { children: any; className?: string }) => <div className={`relative rounded-2xl border border-white/10 bg-[#0b0d18] p-4 shadow-[0_0_30px_-18px_rgba(139,92,246,.6)] ${className}`}>{children}</div>;
+function Mark({ name }: { name: string }) {
+  return <div aria-hidden className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-2xl"><div className="absolute -inset-10 flex -rotate-12 flex-wrap content-start gap-x-10 gap-y-9 opacity-[0.07]">{Array.from({ length: 60 }).map((_, i) => <span key={i} className="whitespace-nowrap text-sm font-black tracking-widest text-white">{name.toUpperCase()}</span>)}</div></div>;
+}
+const Title = ({ icon: I, children, right }: { icon: any; children: any; right?: any }) => <div className="relative z-10 flex items-center gap-2.5 pb-3 mb-3 border-b border-white/10"><div className="h-9 w-9 rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-violet-600/30"><I className="h-4 w-4 text-white" /></div><h2 className="text-sm font-extrabold tracking-wide text-white">{children}</h2><div className="ml-auto">{right}</div></div>;
 
 function Login({ onDone, note }: { onDone: () => void; note?: string }) {
   const [u, setU] = useState(""); const [p, setP] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState(note || "");
@@ -45,17 +53,21 @@ function Login({ onDone, note }: { onDone: () => void; note?: string }) {
     } catch { setErr("Network error. Try again."); setBusy(false); }
   }
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 bg-[#05060d] bg-[radial-gradient(ellipse_at_top,#1e1245_0%,transparent_60%)]">
-      <form onSubmit={go} className="w-full max-w-sm rounded-3xl border border-white/10 bg-[#0d0f1a]/90 p-6 space-y-4 shadow-2xl">
-        <div className="text-center space-y-1">
-          <div className="mx-auto h-12 w-12 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center"><Crown className="h-6 w-6 text-white" /></div>
-          <h1 className="text-lg font-extrabold tracking-wide text-white">VIP SELLER PANEL</h1>
-          <p className="text-xs text-slate-400">Private access. Accounts are created by the owner.</p>
+    <div className="relative min-h-screen overflow-hidden flex items-center justify-center px-4 bg-[#05060d]">
+      <div className="pointer-events-none absolute -top-40 left-1/2 h-[420px] w-[620px] -translate-x-1/2 rounded-full bg-violet-600/30 blur-[120px]" />
+      <div className="pointer-events-none absolute bottom-0 right-0 h-[300px] w-[300px] rounded-full bg-indigo-600/20 blur-[100px]" />
+      <form onSubmit={go} className="relative w-full max-w-sm rounded-3xl border border-violet-500/20 bg-[#0b0d18]/90 p-7 space-y-4 shadow-[0_0_60px_-20px_rgba(139,92,246,.7)] backdrop-blur">
+        <div className="text-center space-y-2">
+          <div className="mx-auto h-14 w-14 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-violet-600/40"><Crown className="h-7 w-7 text-white" /></div>
+          <h1 className="text-xl font-black tracking-[0.2em] text-white">VIP SELLER PANEL</h1>
+          <p className="text-xs text-slate-400">Private access for approved sellers</p>
         </div>
-        <input value={u} onChange={(e) => setU(e.target.value)} autoComplete="username" placeholder="Username" className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-3 text-sm text-white outline-none focus:border-violet-500" />
-        <input value={p} onChange={(e) => setP(e.target.value)} type="password" autoComplete="current-password" placeholder="Password" className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-3 text-sm text-white outline-none focus:border-violet-500" />
-        {err && <p className="text-xs text-rose-300">{err}</p>}
-        <button disabled={busy || !u || !p} className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 py-3 text-sm font-bold text-white disabled:opacity-50 cursor-pointer">{busy ? "Signing in..." : "Sign in"}</button>
+        <div className="flex justify-center gap-2 text-[10px] font-bold text-violet-200"><span className="rounded-full border border-violet-500/30 bg-violet-500/10 px-2.5 py-1">Instant keys</span><span className="rounded-full border border-violet-500/30 bg-violet-500/10 px-2.5 py-1">Dollar wallet</span><span className="rounded-full border border-violet-500/30 bg-violet-500/10 px-2.5 py-1">API</span></div>
+        <input value={u} onChange={(e) => setU(e.target.value)} autoComplete="username" placeholder="Username" className="w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-sm text-white outline-none focus:border-violet-500" />
+        <input value={p} onChange={(e) => setP(e.target.value)} type="password" autoComplete="current-password" placeholder="Password" className="w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-sm text-white outline-none focus:border-violet-500" />
+        {err && <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">{err}</p>}
+        <button disabled={busy || !u || !p} className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 py-3 text-sm font-extrabold tracking-wide text-white shadow-lg shadow-violet-600/30 disabled:opacity-50 cursor-pointer">{busy ? "SIGNING IN..." : "SIGN IN"}</button>
+        <p className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500"><ShieldCheck className="h-3.5 w-3.5" />Accounts are created by the owner only</p>
       </form>
     </div>
   );
@@ -70,7 +82,9 @@ export default function VipPortal() {
   const [txs, setTxs] = useState<any[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [walletOpen, setWalletOpen] = useState(false);
+  const [preset, setPreset] = useState("");
   const [, setFx] = useState(0);
+  const [cfg, setCfg] = useState<{ notice: string; pause: boolean; allowSubs: boolean }>({ notice: "", pause: false, allowSubs: true });
 
   const loadMe = useCallback(async () => {
     try { const j = await (await fetch("/api/auth/me", { cache: "no-store" })).json(); setMe(j?.success ? j.user : null); } catch { setMe(null); }
@@ -81,7 +95,7 @@ export default function VipPortal() {
   const loadData = useCallback(async () => {
     const get = (u: string) => fetch(u, { cache: "no-store" }).then((r) => r.json()).catch(() => ({}));
     const [w, p, t, pn, cf] = await Promise.all([get("/api/get-wallet"), get("/api/get-purchases"), get("/api/wallet-history"), get("/api/reseller/panel"), get("/api/vip/config")]);
-    if (cf.success) { FX.on = cf.usdOn === true; FX.rate = Number(cf.rate) > 0 ? Number(cf.rate) : 85; setFx((n) => n + 1); }
+    if (cf.success) { FX.on = cf.usdOn === true; FX.rate = Number(cf.rate) > 0 ? Number(cf.rate) : 85; setCfg({ notice: String(cf.notice || ""), pause: cf.pause === true, allowSubs: cf.allowSubs !== false }); setFx((n) => n + 1); }
     if (w.success) setBalance(Number(w.balance) || 0);
     setPurchases(Array.isArray(p.purchases) ? p.purchases : []);
     setTxs(Array.isArray(t.transactions) ? t.transactions : []);
@@ -107,7 +121,7 @@ export default function VipPortal() {
         <div className="mx-auto max-w-5xl flex items-center gap-3 px-4 py-2.5">
           <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center"><Crown className="h-5 w-5 text-white" /></div>
           <span className="text-sm font-extrabold">VIP Seller</span>
-          <button type="button" onClick={() => setWalletOpen(true)} className="ml-auto rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-300 cursor-pointer">{inr(balance)}</button>
+          <button type="button" onClick={() => setTab("add")} className="ml-auto rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-300 cursor-pointer">{inr(balance)}</button>
           <button type="button" onClick={() => setMenu(true)} aria-label="Menu" className="h-9 w-9 flex items-center justify-center rounded-xl border border-white/10 bg-white/5 cursor-pointer"><Menu className="h-4 w-4" /></button>
         </div>
         <nav className="mx-auto max-w-5xl flex gap-1.5 overflow-x-auto px-4 pb-2.5 no-scrollbar">
@@ -131,6 +145,7 @@ export default function VipPortal() {
       )}
 
       <main className="mx-auto max-w-3xl px-4 py-5 space-y-4">
+        {cfg.notice && <div className="flex items-start gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100"><Megaphone className="h-4 w-4 shrink-0 mt-0.5" /><span>{cfg.notice}</span></div>}
         {tab === "home" && (<>
           <Card className="space-y-3">
             <div className="flex items-center gap-3">
@@ -150,7 +165,10 @@ export default function VipPortal() {
           </Card>
         </>)}
 
-        {tab === "buy" && <BuyKeys items={items} balance={balance} onBought={loadData} />}
+        {tab === "buy" && <BuyKeys items={items} balance={balance} onBought={loadData} paused={cfg.pause} name={me.username} />}
+        {tab === "subs" && <Subs allowed={cfg.allowSubs} balance={balance} onChanged={loadData} />}
+        {tab === "web" && <MyWeb />}
+        {tab === "top" && <Top />}
 
         {tab === "stats" && (<>
           <div className="grid grid-cols-3 gap-3">{[["Keys", purchases.length], ["Spent", inr(spent)], ["Balance", inr(balance)]].map(([l, v]) => <Card key={String(l)} className="text-center"><div className="text-lg font-extrabold">{v}</div><div className="text-[11px] text-slate-400">{l}</div></Card>)}</div>
@@ -166,7 +184,7 @@ export default function VipPortal() {
             {!txs.length && <p className="text-xs text-slate-500">No transactions yet.</p>}
           </Card>)}
 
-        {tab === "add" && <Card className="text-center space-y-3"><p className="text-sm text-slate-300">Add money to your wallet (UPI, auto-credited).{FX.on ? ` Rate: ₹${FX.rate} = $1. You pay in rupees, your balance shows in dollars.` : ""}</p><button onClick={() => setWalletOpen(true)} className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 px-6 py-3 text-sm font-bold cursor-pointer">Open Add Money</button></Card>}
+        {tab === "add" && <Deposit name={me.username} txs={txs} onPay={(v) => { setPreset(v); setWalletOpen(true); }} />}
         {tab === "reset" && <div className="rounded-2xl overflow-hidden"><KeyResetPage /></div>}
         {tab === "api" && <ResellerApiPanel />}
         {tab === "account" && (
@@ -176,7 +194,7 @@ export default function VipPortal() {
             <button onClick={logout} className="flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-sm font-bold text-rose-300 cursor-pointer"><LogOut className="h-4 w-4" />Logout</button>
           </Card>)}
       </main>
-      <WalletModal open={walletOpen} onOpenChange={setWalletOpen} balance={balance} onBalanceUpdate={(b) => { setBalance(b); loadData(); }} />
+      <WalletModal presetAmount={preset} open={walletOpen} onOpenChange={(o) => { setWalletOpen(o); if (!o) setPreset(""); }} balance={balance} onBalanceUpdate={(b) => { setBalance(b); loadData(); }} />
     </div>
   );
 }
@@ -192,7 +210,7 @@ function History2({ rows }: { rows: any[] }) {
   );
 }
 
-function BuyKeys({ items, balance, onBought }: { items: Item[]; balance: number; onBought: () => void }) {
+function BuyKeys({ items, balance, onBought, paused, name }: { items: Item[]; balance: number; onBought: () => void; paused: boolean; name: string }) {
   const [q, setQ] = useState(""); const [product, setProduct] = useState(""); const [dur, setDur] = useState(""); const [qty, setQty] = useState(1);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(""); const [keys, setKeys] = useState<string[]>([]);
   const names = useMemo(() => Array.from(new Set(items.map((i) => i.product))).filter((n) => n.toLowerCase().includes(q.toLowerCase())), [items, q]);
@@ -200,7 +218,7 @@ function BuyKeys({ items, balance, onBought }: { items: Item[]; balance: number;
   const cur = durs.find((d) => d.duration === dur) || durs[0];
   useEffect(() => { if (durs.length && !durs.some((d) => d.duration === dur)) setDur(durs[0].duration); }, [product]); // eslint-disable-line
   const total = (cur?.price || 0) * qty;
-  const ready = cur && cur.status === "ONLINE" && cur.in_stock !== false;
+  const ready = !paused && cur && cur.status === "ONLINE" && cur.in_stock !== false;
   async function buy() {
     if (!cur || busy) return; setBusy(true); setMsg(""); setKeys([]);
     const got: string[] = [];
@@ -214,19 +232,104 @@ function BuyKeys({ items, balance, onBought }: { items: Item[]; balance: number;
     setBusy(false); onBought();
   }
   return (
-    <Card className="space-y-3">
-      <div className="flex items-center gap-2 text-sm font-extrabold"><Zap className="h-4 w-4 text-violet-400" />Key Generator<span className="ml-auto rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] text-violet-200">Instant delivery</span></div>
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products..." className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-sm" />
-      <select value={product} onChange={(e) => setProduct(e.target.value)} className="w-full rounded-xl border border-white/10 bg-[#0a0c16] px-3 py-3 text-sm">
+    <Card className="space-y-3 !border-violet-500/30 !bg-gradient-to-b from-[#1b0b40] to-[#0b0d18]">
+      <Mark name={name} />
+      <Title icon={Zap} right={<span className="rounded-full border border-violet-400/30 bg-violet-500/15 px-2 py-0.5 text-[10px] text-violet-200">Instant Key Delivery</span>}>Key Generator</Title>
+      {paused && <p className="relative z-10 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Buying is paused for a short time. Please try again later.</p>}
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products..." className="relative z-10 w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-sm" />
+      <select value={product} onChange={(e) => setProduct(e.target.value)} className="relative z-10 w-full rounded-xl border border-white/10 bg-[#0a0c16] px-3 py-3 text-sm">
         <option value="">Choose product...</option>{names.map((n) => <option key={n} value={n}>{n}</option>)}
       </select>
-      {product && <select value={cur?.duration || ""} onChange={(e) => setDur(e.target.value)} className="w-full rounded-xl border border-white/10 bg-[#0a0c16] px-3 py-3 text-sm">{durs.map((d) => <option key={d.duration} value={d.duration}>{d.duration} — {inr(d.price)}</option>)}</select>}
-      <div className="grid grid-cols-4 gap-2">{[1, 3, 5, 10].map((n) => <button key={n} onClick={() => setQty(n)} className={`rounded-xl border py-2 text-xs font-bold cursor-pointer ${qty === n ? "border-violet-400 bg-violet-600/30" : "border-white/10 bg-white/5"}`}>×{n}</button>)}</div>
-      {cur && <div className="flex items-center justify-between rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-xs"><span className={ready ? "text-emerald-300" : "text-amber-300"}>{ready ? (cur.stock != null ? `${cur.stock} in stock` : "Available") : cur.status !== "ONLINE" ? "Maintenance" : "Out of stock"}</span><span>Total <b className="text-emerald-400 text-base">{inr(total)}</b></span></div>}
-      <button onClick={buy} disabled={!ready || busy || total > balance} className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 py-3 text-sm font-extrabold disabled:opacity-40 cursor-pointer">{busy ? "Generating..." : total > balance && cur ? "Not enough balance" : "GENERATE KEYS"}</button>
+      {product && <select value={cur?.duration || ""} onChange={(e) => setDur(e.target.value)} className="relative z-10 w-full rounded-xl border border-white/10 bg-[#0a0c16] px-3 py-3 text-sm">{durs.map((d) => <option key={d.duration} value={d.duration}>{d.duration} — {inr(d.price)}</option>)}</select>}
+      <div className="relative z-10 grid grid-cols-4 gap-2">{[1, 3, 5, 10].map((n) => <button key={n} onClick={() => setQty(n)} className={`rounded-xl border py-2 text-xs font-bold cursor-pointer ${qty === n ? "border-violet-400 bg-violet-600/30" : "border-white/10 bg-white/5"}`}>×{n}</button>)}</div>
+      {cur && <div className="relative z-10 flex items-center justify-between rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-xs"><span className={ready ? "text-emerald-300" : "text-amber-300"}>{ready ? (cur.stock != null ? `${cur.stock} in stock` : "Available") : cur.status !== "ONLINE" ? "Maintenance" : "Out of stock"}</span><span>Total <b className="text-emerald-400 text-base">{inr(total)}</b></span></div>}
+      <button onClick={buy} disabled={!ready || busy || total > balance} className="relative z-10 w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 py-3 text-sm font-extrabold disabled:opacity-40 cursor-pointer">{busy ? "Generating..." : total > balance && cur ? "Not enough balance" : "GENERATE KEYS"}</button>
       {msg && <p className="text-xs text-slate-300">{msg}</p>}
-      {keys.map((k, i) => <div key={i} className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-2.5"><span className="min-w-0 flex-1 truncate font-mono text-xs">{k}</span><CopyBtn text={k} /></div>)}
+      {keys.map((k, i) => <div key={i} className="relative z-10 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-2.5"><span className="min-w-0 flex-1 truncate font-mono text-xs">{k}</span><CopyBtn text={k} /></div>)}
       {keys.length > 1 && <CopyBtn text={keys.join("\n")} />}
     </Card>
   );
+}
+
+
+const fxRate = () => FX.rate;
+function Deposit({ name, txs, onPay }: { name: string; txs: any[]; onPay: (inr: string) => void }) {
+  const tiles = FX.on ? [1, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((d) => ({ pay: Math.ceil(d * fxRate()), get: d })) : [100, 200, 500, 1000, 2000, 5000].map((v) => ({ pay: v, get: v }));
+  const [sel, setSel] = useState(tiles[0]);
+  const deps = txs.filter((t) => String(t.type) === "deposit").slice(0, 10);
+  return (
+    <div className="grid gap-4 md:grid-cols-[1.2fr_1fr]">
+      <Card className="space-y-3">
+        <Mark name={name} />
+        <div className="relative z-10 rounded-lg border border-dashed border-violet-500/40 bg-violet-500/10 px-3 py-1.5 text-center text-[11px] text-violet-200">Private offer for <b>{name}</b> · do not share</div>
+        <div className="relative z-10 text-[11px] font-bold tracking-widest text-slate-400">SELECT AMOUNT</div>
+        <div className="relative z-10 grid grid-cols-2 gap-2.5">
+          {tiles.map((t) => <button key={t.pay} onClick={() => setSel(t)} className={`rounded-xl border p-2.5 text-left cursor-pointer ${sel.pay === t.pay ? "border-violet-400 bg-violet-600/20" : "border-white/10 bg-black/30"}`}><div className="flex justify-between text-[9px] text-slate-500"><span>PAY</span><span>GET</span></div><div className="flex justify-between text-sm font-extrabold"><span>₹{t.pay}</span><span className="text-emerald-400">{FX.on ? `$${t.get}` : `₹${t.get}`}</span></div></button>)}
+        </div>
+        <div className="relative z-10 text-[11px] font-bold tracking-widest text-slate-400">PAYMENT METHOD</div>
+        <div className="relative z-10 rounded-xl border border-violet-400/50 bg-violet-600/10 p-3 text-sm"><b>UPI</b> <span className="text-[11px] text-slate-400">India · instant</span></div>
+        <div className="relative z-10 rounded-xl border border-white/10 bg-black/30 p-3 text-sm space-y-1.5"><div className="flex justify-between"><span className="text-slate-400">You Pay</span><b>₹{sel.pay}.00</b></div><div className="flex justify-between"><span className="text-slate-400">You Get</span><b className="text-emerald-400">{FX.on ? `$${sel.get}` : `₹${sel.get}`}</b></div></div>
+        <button onClick={() => onPay(String(sel.pay))} className="relative z-10 w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 py-3 text-sm font-extrabold cursor-pointer"><Lock className="inline h-4 w-4 mr-1.5 -mt-0.5" />PROCEED TO PAYMENT</button>
+      </Card>
+      <Card><Title icon={History}>Recent Deposits</Title>
+        {deps.map((t, i) => <div key={i} className="mb-2 rounded-xl border-l-2 border-emerald-500 border border-white/10 bg-black/30 p-3"><div className="flex items-center justify-between text-sm font-bold"><span>UPI</span><span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-300">Completed</span></div><div className="flex justify-between text-xs"><span className="text-slate-400">₹{Number(t.amount).toFixed(2)}</span><b className="text-emerald-400">+{inr(Number(t.amount))}</b></div><div className="text-[10px] text-slate-600">{when(t.created_at)}</div></div>)}
+        {!deps.length && <p className="text-xs text-slate-500">No deposits yet.</p>}
+      </Card>
+    </div>
+  );
+}
+
+function Top() {
+  const [rows, setRows] = useState<any[] | null>(null);
+  useEffect(() => { fetch("/api/vip/top", { cache: "no-store" }).then((r) => r.json()).then((j) => setRows(j.top || [])).catch(() => setRows([])); }, []);
+  return <Card><Title icon={Trophy}>Top 10 VIP Sellers · 30 days</Title>
+    {rows === null && <Loader2 className="h-5 w-5 animate-spin text-violet-400" />}
+    {rows?.map((r, i) => <div key={i} className={`mb-2 flex items-center gap-3 rounded-xl border p-3 ${r.me ? "border-violet-400 bg-violet-600/20" : "border-white/10 bg-black/30"}`}><span className="w-7 text-center text-lg font-black text-amber-300">{i + 1}</span><span className="flex-1 text-sm font-bold">{r.name}{r.me ? " (you)" : ""}</span><b className="text-emerald-400">{r.keys} keys</b></div>)}
+    {rows && !rows.length && <p className="text-xs text-slate-500">No data yet.</p>}
+  </Card>;
+}
+
+function MyWeb() {
+  const [st, setSt] = useState<any>(undefined);
+  useEffect(() => { fetch("/api/vip/mystore", { cache: "no-store" }).then((r) => r.json()).then((j) => setSt(j.store ?? null)).catch(() => setSt(null)); }, []);
+  if (st === undefined) return <Loader2 className="h-5 w-5 animate-spin text-violet-400" />;
+  if (!st) return <div className="space-y-3"><Card><Title icon={Store}>Launch my website + Telegram bot</Title><p className="text-xs text-slate-300">You do not have your own store yet. Fill the form below to launch it. After launch you control it like a co-admin: prices, products, payments, branding and your Telegram bot.</p></Card><div className="rounded-2xl overflow-hidden"><LaunchPage /></div></div>;
+  return <Card className="space-y-3"><Title icon={Store}>My website + Telegram bot</Title>
+    <p className="text-sm"><b>{st.brandName}</b> · <span className="text-emerald-400">{st.status}</span></p>
+    {st.url && <a href={st.url} target="_blank" rel="noreferrer" className="block rounded-xl border border-white/10 bg-black/30 p-3 text-sm text-violet-300 break-all">Open my website: {st.url}</a>}
+    {st.adminUrl && <a href={st.adminUrl} target="_blank" rel="noreferrer" className="block rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 p-3 text-center text-sm font-extrabold">OPEN MY CO-ADMIN PANEL</a>}
+    <p className="text-xs text-slate-400">Sign in there with your co-admin username and password. Products, prices, payments, branding and the Telegram bot are in that panel.</p></Card>;
+}
+
+function Subs({ allowed, balance, onChanged }: { allowed: boolean; balance: number; onChanged: () => void }) {
+  const [list, setList] = useState<any[]>([]); const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false);
+  const [f, setF] = useState({ username: "", password: "", markup: "10" }); const [amt, setAmt] = useState<Record<string, string>>({}); const [mk, setMk] = useState<Record<string, string>>({});
+  const load = useCallback(() => fetch("/api/vip/subs", { cache: "no-store" }).then((r) => r.json()).then((j) => j.success && setList(j.subs || [])).catch(() => {}), []);
+  useEffect(() => { load(); }, [load]);
+  async function act(body: object, ok = "Done.") { setBusy(true); setMsg(""); try { const j = await (await fetch("/api/vip/subs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json(); setMsg(j.success ? ok : j.error || "Failed."); if (j.success) { load(); onChanged(); } } catch { setMsg("Network error."); } setBusy(false); }
+  if (!allowed) return <Card><Title icon={Users}>Sub-sellers</Title><p className="text-xs text-slate-400">Sub-sellers are not enabled right now.</p></Card>;
+  const inp = "rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-xs text-white";
+  return <div className="space-y-4">
+    <Card className="space-y-3"><Title icon={Users}>Create sub-seller</Title>
+      <p className="text-xs text-slate-400">Their price = your price + markup %. They sign in here and buy with money you send them. You earn the markup.</p>
+      <div className="grid gap-2 sm:grid-cols-3"><input className={inp} placeholder="Username" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} /><input className={inp} placeholder="Password (8+)" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /><input className={inp} placeholder="Markup %" inputMode="decimal" value={f.markup} onChange={(e) => setF({ ...f, markup: e.target.value.replace(/[^0-9.]/g, "") })} /></div>
+      <button disabled={busy || !f.username || !f.password} onClick={() => act({ action: "create", ...f }, `Created. Send them: this website, username ${f.username}, password ${f.password}`)} className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 px-5 py-2.5 text-xs font-extrabold disabled:opacity-40 cursor-pointer">CREATE</button>
+      {msg && <p className="text-xs text-slate-200 break-words">{msg}</p>}
+    </Card>
+    {list.map((s) => <Card key={s.username} className="space-y-2.5">
+      <div className="flex items-center justify-between"><b className="text-sm">{s.username}</b><span className="text-xs text-emerald-400">Balance {inr(s.balance)}</span></div>
+      <div className="flex flex-wrap gap-2 text-xs">
+        <input className={inp + " w-24"} placeholder={`₹ amount`} inputMode="decimal" value={amt[s.username] || ""} onChange={(e) => setAmt({ ...amt, [s.username]: e.target.value.replace(/[^0-9.]/g, "") })} />
+        <button disabled={busy || !amt[s.username]} onClick={() => act({ action: "transfer", username: s.username, amount: amt[s.username] }, "Money sent.")} className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 font-bold text-emerald-300 cursor-pointer disabled:opacity-40">Send ₹ from my balance</button>
+      </div>
+      <div className="flex flex-wrap gap-2 text-xs">
+        <input className={inp + " w-24"} placeholder={`${s.markup}%`} inputMode="decimal" value={mk[s.username] || ""} onChange={(e) => setMk({ ...mk, [s.username]: e.target.value.replace(/[^0-9.]/g, "") })} />
+        <button disabled={busy || !mk[s.username]} onClick={() => act({ action: "markup", username: s.username, markup: mk[s.username] }, "Prices updated.")} className="rounded-xl border border-white/15 bg-white/5 px-3 font-bold cursor-pointer disabled:opacity-40">Set markup %</button>
+        <button disabled={busy} onClick={() => act({ action: "refresh", username: s.username }, "Prices synced with yours.")} className="rounded-xl border border-white/15 bg-white/5 px-3 font-bold cursor-pointer">Sync prices</button>
+        <button disabled={busy} onClick={() => { const pw = window.prompt("New password (8+ characters)"); if (pw) act({ action: "password", username: s.username, password: pw }, "Password changed."); }} className="rounded-xl border border-white/15 bg-white/5 px-3 font-bold cursor-pointer">Password</button>
+        <button disabled={busy} onClick={() => { if (window.confirm(`Remove ${s.username} from your sub-sellers? Their login stays.`)) act({ action: "remove", username: s.username }, "Removed."); }} className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 font-bold text-rose-300 cursor-pointer">Remove</button>
+      </div>
+      <p className="text-[11px] text-slate-500">Current markup {s.markup}%. If your own prices change, tap Sync prices.</p>
+    </Card>)}
+  </div>;
 }

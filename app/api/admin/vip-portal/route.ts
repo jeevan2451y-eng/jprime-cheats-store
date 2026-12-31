@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
   if (!auth.ok) return auth.response;
   if (auth.tenant.id !== OWNER_TENANT_ID) return fail("Owner only.", 403);
   const cfg = await loadPortalCfg(auth.tenant.id);
-  const out: any = { success: true, host: portalHost(), enforce: cfg.enforce, usdOn: cfg.usdOn, rate: cfg.rate };
+  const out: any = { success: true, host: portalHost(), ...cfg };
   if (request.nextUrl.searchParams.get("items") === "1") {
     const [items, vr] = await Promise.all([listItems(auth.tenant.id, auth.user.username), loadVipRole(auth.tenant.id)]);
     out.items = items.map((i) => { const k = vipKey(i.product, i.duration); const inr = vr.prices[k] ?? i.price; return { key: k, product: i.product, duration: i.duration, pid: i.product_id, inr, custom: vr.prices[k] != null }; });
@@ -35,6 +35,13 @@ export async function POST(request: NextRequest) {
     const c = await loadPortalCfg(t);
     await savePortalCfg(t, { ...c, enforce: b?.on === true });
     return NextResponse.json({ success: true, host: portalHost(), enforce: b?.on === true }, { headers: NO_STORE });
+  }
+
+  if (b?.action === "settings") {
+    const c = await loadPortalCfg(t);
+    const n = { ...c, allResellers: b?.allResellers === true, allowSubs: b?.allowSubs !== false, pause: b?.pause === true, notice: String(b?.notice ?? "").slice(0, 300) };
+    await savePortalCfg(t, n);
+    return NextResponse.json({ success: true, ...n }, { headers: NO_STORE });
   }
 
   if (b?.action === "usd_cfg") {

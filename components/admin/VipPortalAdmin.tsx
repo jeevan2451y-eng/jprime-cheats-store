@@ -11,6 +11,7 @@ export default function VipPortalAdmin() {
   const [enforce, setEnforce] = useState(true);
   const [usdOn, setUsdOn] = useState(true);
   const [rate, setRate] = useState("85");
+  const [allRes, setAllRes] = useState(false); const [subsOn, setSubsOn] = useState(true); const [pause, setPause] = useState(false); const [notice, setNotice] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [q, setQ] = useState("");
@@ -21,7 +22,7 @@ export default function VipPortalAdmin() {
     try {
       const j = await (await fetch("/api/admin/vip-portal?items=1", { cache: "no-store" })).json();
       if (!j.success) { setMsg(j.error || "Failed."); return; }
-      setHost(j.host); setEnforce(j.enforce); setUsdOn(j.usdOn); setRate(String(j.rate)); setRows(j.items || []); setDraft({});
+      setHost(j.host); setEnforce(j.enforce); setUsdOn(j.usdOn); setRate(String(j.rate)); setAllRes(j.allResellers === true); setSubsOn(j.allowSubs !== false); setPause(j.pause === true); setNotice(j.notice || ""); setRows(j.items || []); setDraft({});
     } catch { setMsg("Network error."); }
   }
   useEffect(() => { load(); }, []);
@@ -45,10 +46,23 @@ export default function VipPortalAdmin() {
         <h3 className="text-sm font-bold text-white">Private VIP website</h3>
         <p className="text-xs text-slate-400">Link: <b className="text-violet-300">https://{host}</b>. Same accounts, wallet and prices as the main website. Only VIP / private-price sellers and admins can sign in. Nobody can sign up there. Normal resellers keep using the main website.</p>
         <label className="flex items-center justify-between gap-3 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 cursor-pointer">
-          <span className="text-xs text-slate-200">VIP sellers who open the main website see &quot;Please use your private website&quot;</span>
+          <span className="text-xs text-slate-200">After login on the main website, VIP sellers see a box with the private website link</span>
           <input type="checkbox" checked={enforce} disabled={busy} onChange={(e) => run({ action: "enforce", on: e.target.checked }, (j) => setEnforce(j.enforce))} className="h-5 w-5 shrink-0" />
         </label>
         <p className="text-[11px] text-slate-500">Switch OFF if the private website has a problem and VIP sellers must use the main website again.</p>
+      </div>
+
+      <div className={box}>
+        <h3 className="text-sm font-bold text-white">Controls</h3>
+        {([
+          ["Normal resellers must also use the private website (OFF = only VIP / private-price sellers)", allRes, setAllRes],
+          ["VIP sellers can create sub-sellers (their price = own price + markup)", subsOn, setSubsOn],
+          ["Pause buying on the private website (shows a message, main website is not affected)", pause, setPause],
+        ] as [string, boolean, (v: boolean) => void][]).map(([t, v, set]) => (
+          <label key={t} className="flex items-center justify-between gap-3 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 cursor-pointer"><span className="text-xs text-slate-200">{t}</span><input type="checkbox" checked={v} onChange={(e) => set(e.target.checked)} className="h-5 w-5 shrink-0" /></label>
+        ))}
+        <input value={notice} onChange={(e) => setNotice(e.target.value)} maxLength={300} placeholder="Notice shown on top of the private website (optional)" className={inp + " w-full"} />
+        <button type="button" disabled={busy} onClick={() => run({ action: "settings", allResellers: allRes, allowSubs: subsOn, pause, notice }, () => setMsg("Controls saved."))} className="rounded bg-violet-600 px-4 py-2 text-xs font-bold text-white cursor-pointer disabled:opacity-40">Save controls</button>
       </div>
 
       <div className={box}>
